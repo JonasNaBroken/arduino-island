@@ -1770,10 +1770,23 @@ presence: data => {
     payload:{peer:selfId,presence:data}
   }).catch(err => console.warn('Broadcast failed:', err));
 },
-    onConnection: (fn, fail) => { channel.subscribe(status => {
-      if (status === 'SUBSCRIBED') fn(true);
-      else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { fn(false); if(fail) fail(); }
-    }); },
+    onConnection: (fn, fail) => {
+  channel.subscribe(status => {
+    console.log('[Arduino Island] Realtime status:', status);
+
+    if (status === 'SUBSCRIBED') {
+      fn(true);
+    } else if (
+      status === 'CHANNEL_ERROR' ||
+      status === 'TIMED_OUT' ||
+      status === 'CLOSED'
+    ) {
+      console.error('[Arduino Island] Connection lost:', status);
+      fn(false);
+      if (fail) fail();
+    }
+  });
+},
     onPeers: fn => handlers.push(fn)
   };
 }
