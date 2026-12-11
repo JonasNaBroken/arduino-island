@@ -1,0 +1,1908 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Arduino Island - Multiplayer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: full-bleed 3D world; HUD pinned to the corners; the code bench slides in from the right on desktop and up from the bottom on phones while the world stays visible beside it. Single committed dark look: soldermask teal, copper traces, LED amber. */
+:root{
+  --void:#041416; --panel:#061d1f; --panel2:#0b2b2d; --line:#1b4547; --ink:#e4f3f0; --mute:#8aaeaa;
+  --teal:#19b5b0; --copper:#e39a52; --amber:#ffc23d; --err:#ff7a66; --ok:#62e39c;
+  --f-display:"Chakra Petch","Trebuchet MS",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-code:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+  --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+  --bench-w:min(560px,48vw);
+  color-scheme:dark;
+}
+html,body{height:100%}
+[hidden]{display:none!important}
+body{background:var(--void);color:var(--ink);font-family:var(--f-body);overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+#view{position:fixed;inset:0;touch-action:none}
+#view canvas{display:block;width:100%;height:100%}
+body.coding #view{right:var(--bench-w)}
+
+/* ---- HUD ---- */
+.hud{position:fixed;z-index:5;display:flex;gap:8px;align-items:center}
+#hudL{top:calc(10px + var(--sat));left:max(12px,var(--sal));flex-direction:column;align-items:flex-start;gap:6px}
+#hudR{top:calc(10px + var(--sat));right:max(12px,var(--sar));flex-wrap:wrap;justify-content:flex-end;max-width:60vw}
+body.coding #hudR{right:calc(var(--bench-w) + 12px)}
+.brand{font-family:var(--f-display);font-weight:700;font-size:20px;letter-spacing:.04em;text-transform:uppercase;line-height:1;display:flex;align-items:center;gap:8px;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--amber);box-shadow:0 0 12px var(--amber);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:.15}}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-family:var(--f-display);font-weight:600;font-size:13px;letter-spacing:.03em;padding:5px 10px;border-radius:6px;background:rgba(4,22,24,.78);border:1px solid var(--line);backdrop-filter:blur(6px);display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.chip b{color:var(--amber)}
+.net .dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.net.on .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.hbtn{font-family:var(--f-display);font-weight:600;font-size:13px;letter-spacing:.04em;text-transform:uppercase;padding:8px 12px;border-radius:6px;background:rgba(4,22,24,.82);border:1px solid var(--line);backdrop-filter:blur(6px)}
+.hbtn:hover{border-color:var(--teal)}
+
+#compass{position:fixed;z-index:4;top:calc(12px + var(--sat));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 12px 6px 8px;border-radius:999px;background:rgba(4,22,24,.78);border:1px solid var(--line);font-family:var(--f-display);font-size:13px;font-weight:600;white-space:nowrap;pointer-events:none}
+#compass svg{width:22px;height:22px;transition:transform .1s linear}
+#compass span{color:var(--mute)}
+body.coding #compass{display:none}
+
+#interact{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(26px + var(--sab));font-family:var(--f-display);font-weight:700;font-size:16px;letter-spacing:.04em;text-transform:uppercase;padding:14px 22px;border-radius:10px;border:0;background:var(--amber);color:#1b1300;box-shadow:0 6px 0 #a87500,0 10px 30px rgba(255,194,61,.35)}
+#interact:active{transform:translateX(-50%) translateY(4px);box-shadow:0 2px 0 #a87500}
+#interact kbd{font-family:var(--f-code);font-size:12px;background:rgba(0,0,0,.18);padding:2px 6px;border-radius:4px;margin-left:6px}
+
+#joy{position:fixed;z-index:4;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(228,243,240,.35);background:rgba(4,22,24,.35);pointer-events:none}
+#joy i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:rgba(228,243,240,.75)}
+#jump{position:fixed;z-index:5;right:max(18px,var(--sar));bottom:calc(28px + var(--sab));width:74px;height:74px;border-radius:50%;border:2px solid var(--line);background:rgba(4,22,24,.8);font-family:var(--f-display);font-weight:700;font-size:13px;letter-spacing:.05em}
+#jump:active{background:var(--teal);color:#021}
+
+#chatlog{position:fixed;z-index:4;left:max(12px,var(--sal));bottom:calc(16px + var(--sab));width:min(340px,70vw);display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.touch #chatlog{bottom:calc(120px + var(--sab))}
+#chatlog div{font-size:13px;padding:5px 9px;border-radius:6px;background:rgba(4,22,24,.72);border-left:3px solid var(--c,var(--teal));transition:opacity .6s;overflow-wrap:anywhere}
+#chatlog div b{font-weight:600;margin-right:6px}
+#chatlog div.sys{border-left-color:var(--amber);color:var(--mute)}
+#chatbar{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(90px + var(--sab));width:min(460px,calc(100vw - 32px));display:flex;gap:6px}
+#chatbar input{flex:1;min-width:0;font:inherit;font-size:16px;padding:11px 12px;border-radius:8px;border:1px solid var(--teal);background:var(--panel);color:var(--ink)}
+#chatbar button{padding:0 16px;border-radius:8px;border:0;background:var(--teal);color:#021;font-weight:600}
+
+#toast{position:fixed;z-index:20;left:50%;top:calc(64px + var(--sat));transform:translate(-50%,-20px);opacity:0;transition:.3s;padding:12px 18px;border-radius:10px;background:var(--panel);border:1px solid var(--ok);font-family:var(--f-display);font-weight:600;font-size:16px;pointer-events:none;text-align:center;max-width:calc(100vw - 32px)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---- start screen ---- */
+#start{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:calc(16px + var(--sat)) max(16px,var(--sar)) calc(16px + var(--sab)) max(16px,var(--sal));background:radial-gradient(ellipse at 50% 30%,rgba(25,181,176,.18),transparent 60%),rgba(3,14,16,.86);overflow:auto}
+.card{width:min(460px,100%);display:flex;flex-direction:column;gap:16px}
+.card h1{font-family:var(--f-display);font-weight:700;font-size:clamp(38px,10vw,58px);line-height:.92;letter-spacing:.01em;text-transform:uppercase;margin:0;text-wrap:balance}
+.card h1 em{font-style:normal;color:var(--amber);text-shadow:0 0 24px rgba(255,194,61,.5)}
+.card p{margin:0;color:var(--mute);line-height:1.5}
+.field{display:flex;flex-direction:column;gap:6px}
+.lbl{font-family:var(--f-display);font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+#nameIn{font:inherit;font-size:18px;padding:12px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+#swatches{display:flex;gap:10px;flex-wrap:wrap}
+#swatches button{width:36px;height:36px;border-radius:50%;border:3px solid transparent;background:var(--c)}
+#swatches button[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--void) inset}
+#go{font-family:var(--f-display);font-weight:700;font-size:20px;letter-spacing:.06em;text-transform:uppercase;padding:16px;border-radius:10px;border:0;background:var(--amber);color:#1b1300;box-shadow:0 6px 0 #a87500}
+#go:active{transform:translateY(4px);box-shadow:0 2px 0 #a87500}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px;color:var(--mute);padding:12px 14px;border:1px dashed var(--line);border-radius:8px}
+.keys kbd{font-family:var(--f-code);font-size:12px;color:var(--ink)}
+
+/* ---- missions sheet ---- */
+#sheet{position:fixed;z-index:25;inset:0;background:rgba(2,10,11,.7);display:grid;place-items:center;padding:calc(16px + var(--sat)) max(16px,var(--sar)) calc(16px + var(--sab)) max(16px,var(--sal))}
+.sheetIn{width:min(560px,100%);max-height:100%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.sheetIn header{display:flex;justify-content:space-between;align-items:center}
+.sheetIn h2{font-family:var(--f-display);font-size:22px;margin:0;text-transform:uppercase;letter-spacing:.04em}
+.mrow{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:10px;border-radius:8px;background:var(--panel2)}
+.mrow .n{font-family:var(--f-display);font-weight:700;font-size:18px;color:var(--mute);text-align:center}
+.mrow.done .n{color:var(--ok)}
+.mrow h3{margin:0;font-family:var(--f-display);font-size:16px;font-weight:600}
+.mrow p{margin:2px 0 0;font-size:12px;color:var(--mute);font-family:var(--f-code)}
+.mrow button{padding:8px 12px;border-radius:6px;border:1px solid var(--teal);background:transparent;font-family:var(--f-display);font-weight:600;font-size:13px;text-transform:uppercase}
+.x{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:transparent;font-size:18px}
+
+/* ---- code bench ---- */
+#bench{position:fixed;z-index:10;top:0;right:0;bottom:0;width:var(--bench-w);background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;padding-top:var(--sat);padding-bottom:var(--sab);padding-right:var(--sar)}
+.bhead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.bhead .num{font-family:var(--f-display);font-weight:700;font-size:13px;letter-spacing:.12em;color:var(--copper);text-transform:uppercase}
+.bhead h2{flex:1;margin:0;font-family:var(--f-display);font-size:20px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs{display:flex;gap:4px;padding:8px 14px 0}
+.tabs button{padding:8px 14px;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;background:transparent;font-family:var(--f-display);font-weight:600;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.tabs button[aria-selected="true"]{background:var(--panel2);color:var(--ink)}
+.bbody{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--panel2);border-top:1px solid var(--line)}
+#lesson{flex:1;overflow:auto;padding:14px 18px 24px;line-height:1.6;font-size:15px}
+#lesson h3{font-family:var(--f-display);font-size:18px;margin:14px 0 6px;color:var(--amber)}
+#lesson h3:first-child{margin-top:0}
+#lesson code{font-family:var(--f-code);font-size:13px;background:rgba(0,0,0,.3);padding:1px 5px;border-radius:4px;color:#bff3ee}
+#lesson pre{font-family:var(--f-code);font-size:13px;line-height:1.55;background:var(--void);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;color:#bff3ee}
+#lesson table{border-collapse:collapse;font-size:13px;width:100%}
+#lesson td,#lesson th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left}
+#lesson th{font-family:var(--f-display);color:var(--mute);font-weight:600;text-transform:uppercase;font-size:11px;letter-spacing:.1em}
+#lesson .goal{border:1px solid var(--copper);border-radius:8px;padding:10px 12px;background:rgba(227,154,82,.08)}
+#codeTab{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px 12px}
+#goalLine{font-size:13px;line-height:1.45;padding:8px 10px;border-radius:6px;border:1px solid var(--copper);background:rgba(227,154,82,.08)}
+#goalLine b{font-family:var(--f-display);color:var(--copper);letter-spacing:.06em;text-transform:uppercase;font-size:11px;margin-right:6px}
+#goalLine.ok{border-color:var(--ok);background:rgba(98,227,156,.1)}
+#goalLine.ok b{color:var(--ok)}
+.ed{flex:1;min-height:150px;display:flex;border:1px solid var(--line);border-radius:8px;background:var(--void);overflow:hidden}
+#gut{margin:0;padding:10px 6px 10px 10px;font-family:var(--f-code);font-size:13px;line-height:1.55;color:#3f6b6c;text-align:right;user-select:none;overflow:hidden;min-width:34px}
+#gut span{display:block}
+#gut span.bad{color:var(--err);font-weight:600}
+#code{flex:1;min-width:0;resize:none;border:0;outline:0;background:transparent;color:#d6f5f0;font-family:var(--f-code);font-size:13px;line-height:1.55;padding:10px;white-space:pre;overflow:auto;tab-size:2}
+.snips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.snips button{flex:none;font-family:var(--f-code);font-size:12px;padding:6px 9px;border-radius:6px;border:1px solid var(--line);background:var(--panel)}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.actions button{padding:9px 12px;border-radius:7px;border:1px solid var(--line);background:var(--panel);font-family:var(--f-display);font-weight:600;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+#runBtn{background:var(--ok);color:#022;border-color:var(--ok)}
+#stopBtn{border-color:var(--err);color:var(--err)}
+.actions .sp{flex:1}
+.inputs{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-radius:8px;border:1px dashed var(--line)}
+#btnHold{padding:9px 14px;border-radius:999px;border:2px solid var(--err);background:transparent;font-family:var(--f-display);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em;touch-action:none;user-select:none;-webkit-user-select:none}
+#btnHold.on{background:var(--err);color:#200}
+.knob{flex:1;min-width:160px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute);font-family:var(--f-code)}
+.knob input{flex:1;min-width:0;accent-color:var(--amber)}
+.knob output{color:var(--amber);min-width:36px;text-align:right;font-variant-numeric:tabular-nums}
+.monhead{display:flex;justify-content:space-between;align-items:center;font-family:var(--f-display);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.monhead button{border:0;background:none;color:var(--mute);font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-family:var(--f-display)}
+#serial{height:120px;flex:none;overflow:auto;margin:0;padding:8px 10px;border-radius:8px;background:#010a0b;border:1px solid var(--line);font-family:var(--f-code);font-size:12px;line-height:1.5;color:#9df2c3;white-space:pre-wrap;overflow-wrap:anywhere}
+#serial .e{color:var(--err)}
+#serial .w{color:var(--amber)}
+#serial .s{color:var(--mute)}
+#serial .o{color:var(--ok);font-weight:600}
+body.coding #jump,body.coding #interact,body.coding #joy{display:none}
+.lessonGo{margin-top:16px;padding:12px 18px;border-radius:8px;border:0;background:var(--amber);color:#1b1300;font-family:var(--f-display);font-weight:700;font-size:15px;letter-spacing:.05em;text-transform:uppercase}
+#status{font-size:12px;color:var(--mute);font-family:var(--f-code);min-height:16px}
+
+@media (max-width:760px){
+  :root{--bench-w:100vw}
+  body.coding #view{right:0;bottom:58%}
+  #bench{top:auto;height:58%;width:100%;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0;padding-left:var(--sal)}
+  body.coding #hudR{display:none}
+  .bhead{padding:8px 12px}
+  .bhead h2{font-size:17px}
+  #serial{height:84px}
+  .brand{font-size:14px}
+  #compass{top:calc(86px + var(--sat));font-size:12px}
+  #interact{font-size:14px;padding:12px 16px;white-space:nowrap}
+  .hbtn{padding:7px 10px;font-size:12px}
+  #hudR{max-width:56vw}
+}
+@media (prefers-reduced-motion:reduce){.brand i{animation:none}}
+</style>
+
+<div id="view" aria-label="3D island view"></div>
+
+<div class="hud" id="hudL">
+  <div class="brand"><i></i>Arduino Island</div>
+  <div class="chips">
+    <div class="chip" title="Missions complete">★ <b id="stars">0</b>/9</div>
+    <div class="chip" title="Data chips collected">◆ <b id="chipCount">0</b></div>
+    <div class="chip net" id="net"><span class="dot"></span><span id="netTxt">Connecting…</span></div>
+  </div>
+</div>
+<div class="hud" id="hudR">
+  <button class="hbtn" id="missionsBtn">Missions</button>
+  <button class="hbtn" id="chatBtn">Chat</button>
+  <button class="hbtn" id="inviteBtn" type="button">Invite friend</button>
+</div>
+
+<div id="compass" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L19 20 L12 16 L5 20 Z" fill="#ffc23d"/></svg><div id="compTxt">Next</div></div>
+<button id="interact" hidden></button>
+<div id="joy" hidden><i></i></div>
+<button id="jump" hidden>Jump</button>
+<div id="chatlog" aria-live="polite"></div>
+<form id="chatbar" hidden><input id="chatIn" maxlength="120" placeholder="Say something to everyone…" autocomplete="off"><button type="submit">Send</button></form>
+<div id="toast"></div>
+
+<section id="bench" hidden aria-label="Code bench">
+  <div class="bhead"><span class="num" id="bNum">Mission 1</span><h2 id="bTitle">First Blink</h2><button class="x" id="bClose" aria-label="Close code bench">✕</button></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tabLesson" aria-selected="false">Lesson</button>
+    <button role="tab" id="tabCode" aria-selected="true">Code</button>
+  </div>
+  <div class="bbody">
+    <div id="lesson" hidden></div>
+    <div id="codeTab">
+      <div id="goalLine"><b>Goal</b><span id="goalTxt"></span></div>
+      <div class="ed"><pre id="gut"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Arduino sketch"></textarea></div>
+      <div class="snips" id="snips"></div>
+      <div class="actions">
+        <button id="runBtn">▶ Upload</button><button id="stopBtn">■ Stop</button>
+        <span class="sp"></span>
+        <button id="hintBtn">Hint</button><button id="solBtn">Solution</button><button id="resetBtn">Reset</button>
+      </div>
+      <div class="inputs">
+        <button id="btnHold">Hold · Button D7</button>
+        <label class="knob">A0 <input type="range" id="pot" min="0" max="1023" value="512"><output id="potOut">512</output></label>
+      </div>
+      <div class="monhead"><span>Serial Monitor · 9600 baud</span><button id="clrSerial">Clear</button></div>
+      <pre id="serial"></pre>
+      <div id="status"></div>
+    </div>
+  </div>
+</section>
+
+<div id="sheet" hidden>
+  <div class="sheetIn">
+    <header><h2>Missions</h2><button class="x" id="sheetClose" aria-label="Close missions">✕</button></header>
+    <div id="mlist" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+</div>
+
+<div id="start">
+  <div class="card">
+    <div class="lbl">Learn Arduino · Multiplayer · Mobile + PC</div>
+    <h1>Arduino <em>Island</em></h1>
+    <p>Walk to a glowing station, write a real Arduino sketch, press Upload, and watch the LEDs, servo gate and buzzer come alive. Create a room and share your invite link to meet on the same island.</p>
+    <div class="field"><label class="lbl" for="nameIn">Your name</label><input id="nameIn" maxlength="16" placeholder="e.g. Jonas" autocomplete="nickname"></div>
+    <div class="field"><span class="lbl">Robot color</span><div id="swatches"></div></div>
+    <button id="go">Enter the island</button>
+    <div class="keys" id="keysPC">
+      <kbd>W A S D</kbd><span>Walk (drag the mouse to look, scroll to zoom)</span>
+      <kbd>Space</kbd><span>Jump</span>
+      <kbd>E</kbd><span>Open the code bench at a station</span>
+      <kbd>Enter</kbd><span>Chat</span>
+    </div>
+    <div class="keys" id="keysTouch" hidden>
+      <kbd>Left thumb</kbd><span>Drag to walk</span>
+      <kbd>Right thumb</kbd><span>Drag to look around, pinch to zoom</span>
+      <kbd>Buttons</kbd><span>Jump, Code, Chat</span>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const store = {
+  get(k,d){ try{ const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+const isTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
+if (isTouch) document.body.classList.add('touch');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* =================== MISSIONS =================== */
+const PIN_TABLE = `<table><tr><th>Part</th><th>Pin</th></tr>
+<tr><td>Light bar: red, yellow, green, blue, white</td><td>2, 3, 4, 5, 6</td></tr>
+<tr><td>Big amber lamp (also the built-in "L" LED)</td><td>13</td></tr>
+<tr><td>Dimmable lamp (PWM ~)</td><td>11</td></tr>
+<tr><td>Servo gate</td><td>9</td></tr>
+<tr><td>Buzzer</td><td>8</td></tr>
+<tr><td>Push button</td><td>7</td></tr>
+<tr><td>Knob / light sensor</td><td>A0</td></tr></table>`;
+
+const MISSIONS = [
+{ id:'blink', title:'First Blink', concept:'setup · loop · digitalWrite · delay',
+  goal:'Make the big amber lamp on pin 13 blink on and off at least twice.',
+  lesson:`<h3>Your first sketch</h3>
+<p>An Arduino program is called a <b>sketch</b>. Every sketch has two functions:</p>
+<ul><li><code>setup()</code> runs <b>once</b> when the board powers on.</li><li><code>loop()</code> runs <b>forever</b>, over and over.</li></ul>
+<p>The big amber lamp at this station is wired to <b>pin 13</b>. To control it:</p>
+<pre>pinMode(13, OUTPUT);    // pin 13 will send power out
+digitalWrite(13, HIGH); // 5 volts: LED on
+digitalWrite(13, LOW);  // 0 volts: LED off
+delay(500);             // wait 500 milliseconds</pre>
+<p>Each statement ends with a semicolon <code>;</code>. Forget one and the compiler stops you, just like the real Arduino IDE.</p>
+<p class="goal"><b>Goal:</b> make pin 13 blink. Then try changing the delay to 100 and watch it speed up.</p>`,
+  starter:`void setup() {
+  // TODO: set pin 13 as an OUTPUT
+
+}
+
+void loop() {
+  // TODO: turn pin 13 HIGH, wait, then LOW, wait
+
+}
+`,
+  hint:'In setup: pinMode(13, OUTPUT);  In loop: digitalWrite(13, HIGH); delay(500); digitalWrite(13, LOW); delay(500);',
+  solution:`void setup() {
+  pinMode(13, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(13, HIGH);
+  delay(500);
+  digitalWrite(13, LOW);
+  delay(500);
+}
+`,
+  check: S => S.count(13,1) >= 2 && S.count(13,0) >= 2 },
+
+{ id:'serial', title:'Hello, Serial', concept:'Serial.begin · Serial.println · variables',
+  goal:'Print a line containing "Hello" to the Serial Monitor.',
+  lesson:`<h3>Talking to your computer</h3>
+<p>The board can send text back over the USB cable. This is the <b>Serial Monitor</b>, the box under your code. Programmers use it all the time to see what their code is doing.</p>
+<pre>Serial.begin(9600);          // open the connection, 9600 bits per second
+Serial.println("Hi!");        // print a line
+Serial.print("Count: ");     // print without a new line
+Serial.println(count);       // print a variable's value</pre>
+<h3>Variables</h3>
+<p>A variable is a named box that holds a value. Declare it with a type:</p>
+<pre>int count = 0;   // whole number
+count = count + 1;  // or: count++;</pre>
+<p>Put it <b>above</b> <code>setup()</code> so both functions can use it.</p>
+<p class="goal"><b>Goal:</b> print "Hello" to the monitor. Bonus: count how many times you said it.</p>`,
+  starter:`int count = 0;
+
+void setup() {
+  // TODO: start Serial at 9600 baud
+
+}
+
+void loop() {
+  // TODO: print a hello message, add 1 to count, wait 1 second
+
+}
+`,
+  hint:'In setup: Serial.begin(9600);  In loop: Serial.print("Hello #"); Serial.println(count); count++; delay(1000);',
+  solution:`int count = 0;
+
+void setup() {
+  Serial.begin(9600);
+}
+
+void loop() {
+  Serial.print("Hello, Arduino Island! #");
+  Serial.println(count);
+  count++;
+  delay(1000);
+}
+`,
+  check: S => S.serialBegun && /hello/i.test(S.serial) },
+
+{ id:'traffic', title:'Traffic Light', concept:'named pins · sequence · timing',
+  goal:'Run a traffic light on the light bar: green, then yellow, then red, each one on by itself.',
+  lesson:`<h3>Name your pins</h3>
+<p>Writing <code>digitalWrite(4, HIGH)</code> works, but <code>digitalWrite(green, HIGH)</code> tells the reader what it means. Store pin numbers in variables:</p>
+<pre>int red = 2;
+int yellow = 3;
+int green = 4;</pre>
+<h3>One light at a time</h3>
+<p>A real traffic light never shows two colors. Turn the old light <b>LOW</b> before (or right after) turning the next one <b>HIGH</b>.</p>
+<pre>digitalWrite(green, HIGH);
+delay(3000);
+digitalWrite(green, LOW);
+digitalWrite(yellow, HIGH);
+delay(1000);</pre>
+<p>Every pin you drive needs its own <code>pinMode(..., OUTPUT)</code> in setup.</p>
+<p class="goal"><b>Goal:</b> green → yellow → red, repeating, each light alone at some point.</p>`,
+  starter:`int red = 2;
+int yellow = 3;
+int green = 4;
+
+void setup() {
+  // TODO: make all three pins OUTPUTs
+
+}
+
+void loop() {
+  // TODO: green on, wait, green off
+  // TODO: yellow on, wait, yellow off
+  // TODO: red on, wait, red off
+
+}
+`,
+  hint:'pinMode(red, OUTPUT); pinMode(yellow, OUTPUT); pinMode(green, OUTPUT); then in loop turn each one HIGH, delay, LOW.',
+  solution:`int red = 2;
+int yellow = 3;
+int green = 4;
+
+void setup() {
+  pinMode(red, OUTPUT);
+  pinMode(yellow, OUTPUT);
+  pinMode(green, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(green, HIGH);
+  delay(2000);
+  digitalWrite(green, LOW);
+
+  digitalWrite(yellow, HIGH);
+  delay(700);
+  digitalWrite(yellow, LOW);
+
+  digitalWrite(red, HIGH);
+  delay(2000);
+  digitalWrite(red, LOW);
+}
+`,
+  check: S => [2,3,4].every(p => S.solo.has(p)) },
+
+{ id:'button', title:'Press the Button', concept:'digitalRead · if / else',
+  goal:'Lamp 13 is ON while the button on D7 is held and OFF when released. Hold the button to test it.',
+  lesson:`<h3>Reading an input</h3>
+<p>Pins can also <b>listen</b>. The push button is on pin 7, wired so it reads <code>HIGH</code> when pressed and <code>LOW</code> when released.</p>
+<pre>pinMode(7, INPUT);
+int state = digitalRead(7);   // HIGH or LOW</pre>
+<h3>Making decisions</h3>
+<pre>if (state == HIGH) {
+  // runs when pressed
+} else {
+  // runs otherwise
+}</pre>
+<p>Watch out: <code>==</code> compares, <code>=</code> assigns. Mixing them up is one of the most common Arduino bugs.</p>
+<p>Use the red <b>Hold · Button D7</b> control below the editor to press it.</p>
+<p class="goal"><b>Goal:</b> the lamp follows the button.</p>`,
+  starter:`int buttonPin = 7;
+int ledPin = 13;
+
+void setup() {
+  pinMode(buttonPin, INPUT);
+  pinMode(ledPin, OUTPUT);
+}
+
+void loop() {
+  int state = digitalRead(buttonPin);
+  // TODO: if state is HIGH turn the LED on, else turn it off
+
+}
+`,
+  hint:'if (state == HIGH) { digitalWrite(ledPin, HIGH); } else { digitalWrite(ledPin, LOW); }',
+  solution:`int buttonPin = 7;
+int ledPin = 13;
+
+void setup() {
+  pinMode(buttonPin, INPUT);
+  pinMode(ledPin, OUTPUT);
+}
+
+void loop() {
+  int state = digitalRead(buttonPin);
+  if (state == HIGH) {
+    digitalWrite(ledPin, HIGH);
+  } else {
+    digitalWrite(ledPin, LOW);
+  }
+}
+`,
+  check: S => S.reads.has(7) && S.flags.onPress && S.flags.offRelease },
+
+{ id:'night', title:'Night Light', concept:'analogRead · comparison',
+  goal:'Lamp 13 turns ON when the light level on A0 drops below 400 and OFF when it is brighter. Move the A0 slider both ways.',
+  lesson:`<h3>Analog inputs</h3>
+<p>Digital pins only know HIGH or LOW. <b>Analog</b> pins (A0–A5) measure a voltage and give you a number from <code>0</code> (0 V) to <code>1023</code> (5 V).</p>
+<p>Here A0 is a light sensor: the slider under the editor is the amount of light.</p>
+<pre>int light = analogRead(A0);  // 0 = dark, 1023 = bright
+Serial.println(light);</pre>
+<h3>Comparison operators</h3>
+<table><tr><th>Operator</th><th>Means</th></tr><tr><td><code>&lt;</code></td><td>less than</td></tr><tr><td><code>&gt;</code></td><td>greater than</td></tr><tr><td><code>&lt;=</code> <code>&gt;=</code></td><td>or equal</td></tr><tr><td><code>!=</code></td><td>not equal</td></tr></table>
+<p class="goal"><b>Goal:</b> when it is dark (below 400), switch the lamp on. Print the reading so you can see it.</p>`,
+  starter:`void setup() {
+  pinMode(13, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int light = analogRead(A0);
+  Serial.println(light);
+  // TODO: if light is below 400, lamp on, otherwise lamp off
+
+  delay(200);
+}
+`,
+  hint:'if (light < 400) { digitalWrite(13, HIGH); } else { digitalWrite(13, LOW); }',
+  solution:`void setup() {
+  pinMode(13, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int light = analogRead(A0);
+  Serial.println(light);
+  if (light < 400) {
+    digitalWrite(13, HIGH);
+  } else {
+    digitalWrite(13, LOW);
+  }
+  delay(200);
+}
+`,
+  check: S => S.reads.has(14) && S.flags.onDark && S.flags.offBright },
+
+{ id:'dimmer', title:'Dimmer Knob', concept:'analogWrite · PWM · map()',
+  goal:'The lamp on pin 11 gets brighter and dimmer as you turn the A0 knob. Try at least 3 positions.',
+  lesson:`<h3>Fake analog output: PWM</h3>
+<p>An Arduino can't output 2.5 volts, but it can flick a pin on and off very fast. On for half the time looks half as bright. This is <b>PWM</b>, and only pins marked <code>~</code> can do it (3, 5, 6, 9, 10, 11 on an Uno).</p>
+<pre>analogWrite(11, 0);    // off
+analogWrite(11, 127);  // about half
+analogWrite(11, 255);  // full</pre>
+<h3>Converting ranges with map()</h3>
+<p>The knob gives 0–1023 but PWM wants 0–255. <code>map()</code> scales one range into another:</p>
+<pre>int b = map(knob, 0, 1023, 0, 255);</pre>
+<p class="goal"><b>Goal:</b> knob controls the brightness of pin 11.</p>`,
+  starter:`int lamp = 11;
+
+void setup() {
+  pinMode(lamp, OUTPUT);
+}
+
+void loop() {
+  int knob = analogRead(A0);
+  // TODO: map knob (0-1023) to brightness (0-255)
+  // TODO: analogWrite the brightness to the lamp
+
+  delay(30);
+}
+`,
+  hint:'int brightness = map(knob, 0, 1023, 0, 255); analogWrite(lamp, brightness);',
+  solution:`int lamp = 11;
+
+void setup() {
+  pinMode(lamp, OUTPUT);
+}
+
+void loop() {
+  int knob = analogRead(A0);
+  int brightness = map(knob, 0, 1023, 0, 255);
+  analogWrite(lamp, brightness);
+  delay(30);
+}
+`,
+  check: S => S.reads.has(14) && S.pwm11.size >= 3 },
+
+{ id:'knight', title:'Knight Rider', concept:'arrays · for loops',
+  goal:'Light every LED on pins 2–6 one after another using a for loop.',
+  lesson:`<h3>Arrays: a list of values</h3>
+<pre>int leds[] = {2, 3, 4, 5, 6};
+leds[0]   // 2  (counting starts at 0!)
+leds[4]   // 6</pre>
+<h3>for loops: repeat with a counter</h3>
+<pre>for (int i = 0; i &lt; 5; i++) {
+  digitalWrite(leds[i], HIGH);
+  delay(100);
+  digitalWrite(leds[i], LOW);
+}</pre>
+<p>Read it as: start <code>i</code> at 0; keep going while <code>i &lt; 5</code>; add 1 each time. Five lines of code drive five LEDs, or fifty.</p>
+<p class="goal"><b>Goal:</b> sweep the light bar. Bonus: add a second loop that sweeps back from 4 down to 0.</p>`,
+  starter:`int leds[] = {2, 3, 4, 5, 6};
+
+void setup() {
+  // TODO: use a for loop to set every pin in leds[] as OUTPUT
+
+}
+
+void loop() {
+  // TODO: use a for loop to flash each LED in turn
+
+}
+`,
+  hint:'for (int i = 0; i < 5; i++) { pinMode(leds[i], OUTPUT); }  and in loop the same for with digitalWrite HIGH, delay(100), LOW.',
+  solution:`int leds[] = {2, 3, 4, 5, 6};
+
+void setup() {
+  for (int i = 0; i < 5; i++) {
+    pinMode(leds[i], OUTPUT);
+  }
+}
+
+void loop() {
+  for (int i = 0; i < 5; i++) {
+    digitalWrite(leds[i], HIGH);
+    delay(90);
+    digitalWrite(leds[i], LOW);
+  }
+  for (int i = 3; i > 0; i--) {
+    digitalWrite(leds[i], HIGH);
+    delay(90);
+    digitalWrite(leds[i], LOW);
+  }
+}
+`,
+  check: S => [2,3,4,5,6].every(p => S.hi.has(p)) && /\bfor\s*\(/.test(S.src) },
+
+{ id:'servo', title:'Open the Gate', concept:'libraries · objects · Servo',
+  goal:'Raise the servo gate on pin 9 to 90° and lower it back to 0°.',
+  lesson:`<h3>Libraries</h3>
+<p>A library is code someone already wrote for you. Include it at the top:</p>
+<pre>#include &lt;Servo.h&gt;</pre>
+<h3>Objects</h3>
+<p>Create a <code>Servo</code> object, attach it to a pin, then tell it an angle from 0 to 180 degrees:</p>
+<pre>Servo gate;          // make a servo called gate
+
+gate.attach(9);      // in setup
+gate.write(90);      // point straight up
+gate.write(0);       // flat</pre>
+<p>The dot means "this object's function". You'll see this pattern with LCDs, sensors and Wi-Fi modules too.</p>
+<p class="goal"><b>Goal:</b> lift the barrier and drop it again, with a pause so people can drive through.</p>`,
+  starter:`#include <Servo.h>
+
+Servo gate;
+
+void setup() {
+  // TODO: attach the gate to pin 9
+
+}
+
+void loop() {
+  // TODO: open to 90, wait, close to 0, wait
+
+}
+`,
+  hint:'gate.attach(9); then gate.write(90); delay(1500); gate.write(0); delay(1500);',
+  solution:`#include <Servo.h>
+
+Servo gate;
+
+void setup() {
+  gate.attach(9);
+}
+
+void loop() {
+  gate.write(90);
+  delay(1500);
+  gate.write(0);
+  delay(1500);
+}
+`,
+  check: S => S.servoPin === 9 && S.flags.sUp && S.flags.sDown },
+
+{ id:'tune', title:'Play a Tune', concept:'tone() · your own functions',
+  goal:'Play at least 3 different notes on the buzzer on pin 8.',
+  lesson:`<h3>Making sound</h3>
+<pre>tone(8, 440, 200);  // pin, frequency in Hz, length in ms
+noTone(8);          // silence</pre>
+<table><tr><th>Note</th><th>Hz</th><th>Note</th><th>Hz</th></tr>
+<tr><td>C4</td><td>262</td><td>G4</td><td>392</td></tr>
+<tr><td>D4</td><td>294</td><td>A4</td><td>440</td></tr>
+<tr><td>E4</td><td>330</td><td>B4</td><td>494</td></tr>
+<tr><td>F4</td><td>349</td><td>C5</td><td>523</td></tr></table>
+<h3>Write your own function</h3>
+<p>Repeating the same three lines? Wrap them in a function with <b>parameters</b>:</p>
+<pre>void note(int freq, int ms) {
+  tone(8, freq, ms);
+  delay(ms + 40);
+}</pre>
+<p>Then call <code>note(262, 300);</code> as many times as you like. Turn your sound on.</p>
+<p class="goal"><b>Goal:</b> play a melody of 3 or more notes.</p>`,
+  starter:`int buzzer = 8;
+
+void note(int freq, int ms) {
+  // TODO: play freq on the buzzer for ms, then wait a little longer
+
+}
+
+void setup() {
+  pinMode(buzzer, OUTPUT);
+}
+
+void loop() {
+  // TODO: call note() a few times to play a melody
+  note(262, 300);
+
+  delay(1000);
+}
+`,
+  hint:'Inside note(): tone(buzzer, freq, ms); delay(ms + 40);  Then in loop: note(262,300); note(330,300); note(392,300); note(523,500);',
+  solution:`int buzzer = 8;
+
+void note(int freq, int ms) {
+  tone(buzzer, freq, ms);
+  delay(ms + 40);
+}
+
+void setup() {
+  pinMode(buzzer, OUTPUT);
+}
+
+void loop() {
+  note(262, 250);
+  note(330, 250);
+  note(392, 250);
+  note(523, 500);
+  note(392, 250);
+  note(523, 700);
+  delay(1200);
+}
+`,
+  check: S => S.freqs.size >= 3 },
+
+{ id:'lab', title:'Free Lab', concept:'everything · your own ideas',
+  goal:'No goal here. Build anything with every part on the station.',
+  lesson:`<h3>The Free Lab</h3>
+<p>Every part on this island is wired up here. Mix what you learned: a button that plays a tune, a knob that moves the servo, a light bar that shows the knob level, a reaction-time game…</p>
+${PIN_TABLE}
+<h3>Things this simulator understands</h3>
+<pre>pinMode  digitalWrite  digitalRead  analogRead  analogWrite
+delay  millis  micros  random  map  constrain  abs  min  max
+tone  noTone  Serial.begin/print/println  Servo  #define
+int long float bool byte String  arrays  for  while  if/else
+switch  your own functions</pre>
+<p>Ideas: make the light bar a "volume meter" for A0, or move the servo with <code>gate.write(map(analogRead(A0), 0, 1023, 0, 180));</code></p>`,
+  starter:`#include <Servo.h>
+
+Servo gate;
+int leds[] = {2, 3, 4, 5, 6};
+
+void setup() {
+  Serial.begin(9600);
+  gate.attach(9);
+  for (int i = 0; i < 5; i++) {
+    pinMode(leds[i], OUTPUT);
+  }
+}
+
+void loop() {
+  int knob = analogRead(A0);
+  int level = map(knob, 0, 1023, 0, 5);
+  for (int i = 0; i < 5; i++) {
+    digitalWrite(leds[i], i < level ? HIGH : LOW);
+  }
+  gate.write(map(knob, 0, 1023, 0, 180));
+  delay(50);
+}
+`,
+  hint:'Turn the A0 knob: the light bar becomes a level meter and the gate follows it.',
+  solution:null, check:null }
+];
+const N_ST = MISSIONS.length;
+const MISSION_COUNT = MISSIONS.filter(m => m.check).length;
+
+/* =================== SAVE =================== */
+const save = Object.assign({done:{}, chips:0, name:'', color:'#19b5b0', code:{}, seenLesson:{}}, store.get('ai.save.v1', {}) || {});
+const persist = () => store.set('ai.save.v1', save);
+const starsCount = () => MISSIONS.filter(m => m.check && save.done[m.id]).length;
+
+/* =================== THREE SETUP =================== */
+const view = $('#view');
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
+
+function canvasTex(w, h, draw){
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d'); draw(ctx, w, h);
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  t.userData = {cv, ctx}; return t;
+}
+const REDRAW = [];
+function rr(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+scene.background = canvasTex(4, 256, (c,w,h) => {
+  const g = c.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,'#071a2e'); g.addColorStop(.45,'#0d3a48'); g.addColorStop(.62,'#1b6a6c'); g.addColorStop(1,'#041416');
+  c.fillStyle = g; c.fillRect(0,0,w,h);
+});
+scene.fog = new THREE.Fog(0x0c3540, 60, 150);
+scene.add(new THREE.HemisphereLight(0xcff6ff, 0x0a2622, 0.85));
+const sun = new THREE.DirectionalLight(0xfff0d8, 0.95); sun.position.set(25, 40, 18); scene.add(sun);
+scene.add(new THREE.AmbientLight(0x1a3a3a, 0.35));
+
+const glowTex = canvasTex(64, 64, (c,w,h) => {
+  const g = c.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.25,'rgba(255,255,255,.55)'); g.addColorStop(1,'rgba(255,255,255,0)');
+  c.fillStyle = g; c.fillRect(0,0,w,h);
+});
+function glow(color, size){
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex, color, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false, opacity:0}));
+  s.scale.set(size,size,1); return s;
+}
+const mat = (color, o={}) => new THREE.MeshStandardMaterial(Object.assign({color, roughness:.55, metalness:.1}, o));
+const M = {
+  pcb: mat(0x0e6f72, {roughness:.7}), pcbDark: mat(0x0a4446, {roughness:.8}), black: mat(0x15191b, {roughness:.5}),
+  silver: mat(0xc9d2d6, {metalness:.8, roughness:.3}), gold: mat(0xd9a441, {metalness:.8, roughness:.35}),
+  copper: mat(0xe39a52, {metalness:.6, roughness:.4, emissive:0x5a2a08, emissiveIntensity:.6}),
+  white: mat(0xe9eeec), cream: mat(0xd9c7a0), blue: mat(0x2c5fc9), red: mat(0xd8433a), rock: mat(0x11292a, {roughness:1})
+};
+
+/* ---- Island ---- */
+const R_ISLAND = 42, R_ST = 24;
+const stAngle = i => i / N_ST * Math.PI * 2;
+const stPos = i => new THREE.Vector3(Math.sin(stAngle(i)) * R_ST, 0, Math.cos(stAngle(i)) * R_ST);
+{
+  const S = 2048;
+  const tex = canvasTex(S, S, (c) => {
+    const P = (x) => (x / R_ISLAND + 1) * S / 2;
+    c.fillStyle = '#0d5a5d'; c.fillRect(0,0,S,S);
+    // fine grid
+    c.strokeStyle = 'rgba(255,255,255,.035)'; c.lineWidth = 2;
+    for (let i = 0; i < S; i += 32){ c.beginPath(); c.moveTo(i,0); c.lineTo(i,S); c.stroke(); c.beginPath(); c.moveTo(0,i); c.lineTo(S,i); c.stroke(); }
+    // random traces
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let k = 0; k < 90; k++){
+      let x = rnd()*S, y = rnd()*S; c.beginPath(); c.moveTo(x,y);
+      for (let s = 0; s < 4; s++){ const d = 40 + rnd()*160; const dir = Math.floor(rnd()*8) * Math.PI/4; x += Math.cos(dir)*d; y += Math.sin(dir)*d; c.lineTo(x,y); }
+      c.strokeStyle = 'rgba(227,154,82,.28)'; c.lineWidth = 5; c.stroke();
+      c.fillStyle = 'rgba(217,164,65,.5)'; c.beginPath(); c.arc(x,y,9,0,7); c.fill();
+      c.fillStyle = '#0a4446'; c.beginPath(); c.arc(x,y,4,0,7); c.fill();
+    }
+    // main traces from center to stations
+    for (let i = 0; i < N_ST; i++){
+      const p = stPos(i), a = stAngle(i);
+      for (const off of [-1.2, 0, 1.2]){
+        const ox = Math.cos(a) * off, oz = -Math.sin(a) * off;
+        c.beginPath(); c.moveTo(P(ox*0.6), P(oz*0.6)); c.lineTo(P(p.x*0.83+ox), P(p.z*0.83+oz));
+        c.strokeStyle = 'rgba(240,170,96,.75)'; c.lineWidth = 9; c.stroke();
+      }
+      c.fillStyle = '#d9a441'; c.beginPath(); c.arc(P(p.x*.83), P(p.z*.83), 18, 0, 7); c.fill();
+    }
+    // edge silkscreen ring + labels
+    c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 4; c.beginPath(); c.arc(S/2,S/2,S/2*0.955,0,7); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.55)'; c.font = '600 34px "JetBrains Mono", monospace'; c.textAlign = 'center';
+    for (let i = 0; i < N_ST; i++){
+      const a = stAngle(i) + Math.PI/N_ST; const r = 36.5;
+      c.save(); c.translate(P(Math.sin(a)*r), P(Math.cos(a)*r)); c.rotate(-a + Math.PI); c.fillText(['R1','C7','D2','U3','J1','R9','Q2','C3','L1','SW1'][i], 0, 0); c.restore();
+    }
+  });
+  const top = new THREE.Mesh(new THREE.CircleGeometry(R_ISLAND, 96), new THREE.MeshStandardMaterial({map:tex, roughness:.85}));
+  top.rotation.x = -Math.PI/2; scene.add(top);
+  const side = new THREE.Mesh(new THREE.CylinderGeometry(R_ISLAND, R_ISLAND-1.5, 3, 96, 1, true), M.pcbDark);
+  side.position.y = -1.5; scene.add(side);
+  const under = new THREE.Mesh(new THREE.ConeGeometry(R_ISLAND-1.5, 22, 48), M.rock);
+  under.rotation.x = Math.PI; under.position.y = -14; scene.add(under);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R_ISLAND, 0.18, 8, 160), M.copper);
+  rim.rotation.x = Math.PI/2; rim.position.y = 0.05; scene.add(rim);
+  // atmosphere particles
+  const n = 400, pos = new Float32Array(n*3);
+  for (let i = 0; i < n; i++){ const a = Math.random()*7, r = 50 + Math.random()*80; pos[i*3]=Math.sin(a)*r; pos[i*3+1]=-20+Math.random()*60; pos[i*3+2]=Math.cos(a)*r; }
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  scene.add(new THREE.Points(pg, new THREE.PointsMaterial({color:0x7ff0e0, size:.35, transparent:true, opacity:.55, depthWrite:false})));
+}
+
+/* ---- Central giant Arduino board ---- */
+const RECTS = [
+  {x0:-5.5,x1:5.5,z0:-3.7,z1:3.7,h:.6},
+  {x0:-0.9,x1:3.1,z0:.3,z1:1.7,h:1.1},
+  {x0:-3.6,x1:4.6,z0:-3.55,z1:-3.05,h:1.25},
+  {x0:-2.6,x1:4.6,z0:3.05,z1:3.55,h:1.25},
+  {x0:-6.3,x1:-4.1,z0:-3.1,z1:-1.5,h:1.7},
+  {x0:-6.1,x1:-4.4,z0:1.5,z1:2.9,h:1.5}
+];
+const heightAt = (x,z) => { let h = 0; for (const r of RECTS) if (x>=r.x0 && x<=r.x1 && z>=r.z0 && z<=r.z1) h = Math.max(h, r.h); return h; };
+let boardL;
+{
+  const g = new THREE.Group(); scene.add(g);
+  const box = (w,h,d,m,x,y,z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m); b.position.set(x,y,z); g.add(b); return b; };
+  box(11,.6,7.4,M.pcb,0,.3,0);
+  const drawSilk = (c,w,h) => {
+    c.clearRect(0,0,w,h);
+    c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 5; rr(c,20,20,w-40,h-40,40); c.stroke();
+    c.fillStyle = '#fff'; c.font = '700 88px "Chakra Petch", sans-serif'; c.textAlign = 'left';
+    c.fillText('ARDUINO', 120, 470); c.font = '600 54px "Chakra Petch", sans-serif'; c.fillText('ISLAND · UNO', 124, 540);
+    c.font = '500 30px "JetBrains Mono", monospace'; c.fillStyle = 'rgba(255,255,255,.85)';
+    const dig = ['AREF','GND','13','12','~11','~10','~9','8','7','~6','~5','4','~3','2','TX1','RX0'];
+    dig.forEach((t,i) => { c.save(); c.translate(250 + i*48, 110); c.rotate(-Math.PI/2); c.fillText(t,0,10); c.restore(); });
+    ['IOREF','RESET','3.3V','5V','GND','GND','VIN','','A0','A1','A2','A3','A4','A5'].forEach((t,i) => { c.save(); c.translate(350 + i*48, 640); c.rotate(-Math.PI/2); c.fillText(t,0,10); c.restore(); });
+    c.fillText('L', 205, 215); c.fillText('ON', 940, 430); c.fillText('DIGITAL (PWM~)', 560, 205); c.fillText('POWER        ANALOG IN', 400, 690);
+  };
+  const silk = canvasTex(1100, 740, drawSilk);
+  REDRAW.push(() => { drawSilk(silk.userData.ctx, 1100, 740); silk.needsUpdate = true; });
+  const sp = new THREE.Mesh(new THREE.PlaneGeometry(11,7.4), new THREE.MeshBasicMaterial({map:silk, transparent:true}));
+  sp.rotation.x = -Math.PI/2; sp.position.y = .61; g.add(sp);
+  box(4,.5,1.4,M.black,1.1,.85,1.0);
+  for (let i = 0; i < 14; i++){ box(.12,.3,.25,M.silver,-0.7 + i*0.28,.7,.18); box(.12,.3,.25,M.silver,-0.7+i*0.28,.7,1.82); }
+  box(8.2,.65,.5,M.black,.5,.93,-3.3);
+  box(7.2,.65,.5,M.black,1,.93,3.3);
+  box(2.2,1.1,1.6,M.silver,-5.2,1.15,-2.3);
+  box(1.7,.9,1.4,M.black,-5.25,1.05,2.2);
+  box(.5,.25,.5,M.red,-4.2,.72,-0.6);
+  for (const [x,z] of [[-2.6,1.2],[-3.2,1.2]]){ const cap = new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.9,16), M.blue); cap.position.set(x,1.05,z); g.add(cap); }
+  boardL = new THREE.Mesh(new THREE.BoxGeometry(.3,.15,.2), new THREE.MeshStandardMaterial({color:0x553300, emissive:0xffa400, emissiveIntensity:1}));
+  boardL.position.set(-3.6,.68,-2.3); g.add(boardL);
+  const lg = glow(0xffb020, 1.6); lg.position.set(-3.6,.9,-2.3); g.add(lg); boardL.userData.glow = lg;
+  const on = new THREE.Mesh(new THREE.BoxGeometry(.3,.15,.2), new THREE.MeshStandardMaterial({color:0x003300, emissive:0x3dff7a, emissiveIntensity:1.2}));
+  on.position.set(3.9,.68,0.2); g.add(on);
+}
+
+/* ---- Props: giant components ---- */
+const COLLIDERS = [], PROPS = [];
+{
+  const bandsC = [0x8b4513,0x111111,0xd8433a,0xffa500,0xffd500,0x2e8b57,0x3355ff,0x8a2be2];
+  for (let i = 0; i < N_ST; i++){
+    for (let k = 0; k < 2; k++){
+      const a = stAngle(i) + Math.PI/N_ST + (k ? .12 : -.12) * (k ? 1 : 1);
+      const r = k ? 35.5 : 31;
+      const x = Math.sin(a)*r, z = Math.cos(a)*r;
+      const g = new THREE.Group(); g.position.set(x,0,z); scene.add(g);
+      const type = (i + k) % 3;
+      if (type === 0){ // resistor
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(.7,.7,3,20), M.cream); body.position.y = 2.6; g.add(body);
+        for (let b = 0; b < 4; b++){ const band = new THREE.Mesh(new THREE.CylinderGeometry(.72,.72,.28,20), mat(bandsC[(i*3+b*5+k)%bandsC.length])); band.position.y = 1.6 + b*.6 + (b===3?.25:0); g.add(band); }
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,1.2,8), M.silver); leg.position.y = .6; g.add(leg);
+        const leg2 = leg.clone(); leg2.position.y = 4.6; g.add(leg2);
+        COLLIDERS.push({x,z,r:1});
+      } else if (type === 1){ // capacitor
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(1,1,2.8,24), M.blue); body.position.y = 1.9; g.add(body);
+        const topc = new THREE.Mesh(new THREE.CylinderGeometry(1.01,1.01,.12,24), M.silver); topc.position.y = 3.3; g.add(topc);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(.3,2.6,.1), M.white); stripe.position.set(0,1.9,1); g.add(stripe);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,.6,8), M.silver); leg.position.set(.4,.3,0); g.add(leg); const l2 = leg.clone(); l2.position.x = -.4; g.add(l2);
+        COLLIDERS.push({x,z,r:1.2});
+      } else { // giant LED
+        const cols = [0xff4040,0x40ff80,0x40a0ff,0xffc23d,0xff60d0];
+        const col = cols[(i+k)%cols.length];
+        const lm = new THREE.MeshStandardMaterial({color:col, emissive:col, emissiveIntensity:.6, transparent:true, opacity:.85, roughness:.2});
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(.75,.75,1.6,20), lm); body.position.y = 2.2; g.add(body);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(.75,20,12,0,Math.PI*2,0,Math.PI/2), lm); dome.position.y = 3; g.add(dome);
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(.85,.85,.18,20), lm); rim.position.y = 1.45; g.add(rim);
+        const l1 = new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,1.4,8), M.silver); l1.position.set(.3,.7,0); g.add(l1); const l2 = l1.clone(); l2.position.x = -.3; l2.scale.y = .8; l2.position.y = .56; g.add(l2);
+        const gl = glow(col, 5); gl.position.y = 2.7; gl.material.opacity = .5; g.add(gl);
+        g.userData.pulse = {lm, gl, ph: Math.random()*6};
+        COLLIDERS.push({x,z,r:1});
+      }
+      g.rotation.y = Math.random()*6;
+      PROPS.push(g);
+    }
+  }
+}
+
+/* ---- Stations ---- */
+const LED_COL = {2:0xff3b30, 3:0xffc400, 4:0x30ff6a, 5:0x3a8bff, 6:0xf4f7ff, 13:0xffa31a, 11:0x9ff7ff};
+const stations = [];
+function ledMat(col){ const c = new THREE.Color(col); return new THREE.MeshStandardMaterial({color:c.clone().multiplyScalar(.35), emissive:c, emissiveIntensity:.06, roughness:.25}); }
+for (let i = 0; i < N_ST; i++){
+  const g = new THREE.Group(); const p = stPos(i); g.position.copy(p); g.rotation.y = stAngle(i) + Math.PI; scene.add(g);
+  const add = (geo, m, x, y, z, parent=g) => { const o = new THREE.Mesh(geo, m); o.position.set(x,y,z); parent.add(o); return o; };
+  add(new THREE.CylinderGeometry(4.6,4.8,.3,48), M.pcbDark, 0,.15,-.6);
+  const ringMat = new THREE.MeshBasicMaterial({color:0xe39a52, transparent:true, opacity:.85, side:THREE.DoubleSide});
+  const ring = add(new THREE.RingGeometry(4.6,4.95,64), ringMat, 0,.32,-.6); ring.rotation.x = -Math.PI/2;
+  // desk + boards
+  add(new THREE.BoxGeometry(3.6,.95,1.5), M.black, 0,.77,0);
+  add(new THREE.BoxGeometry(3.7,.08,1.6), M.pcbDark, 0,1.28,0);
+  add(new THREE.BoxGeometry(1.5,.08,1.0), M.pcb, -.85,1.36,0);
+  add(new THREE.BoxGeometry(.7,.08,.22), M.black, -.75,1.43,.15);
+  add(new THREE.BoxGeometry(1.3,.1,.08), M.black, -.85,1.44,-.42);
+  add(new THREE.BoxGeometry(.3,.18,.3), M.silver, -1.55,1.44,-.25);
+  add(new THREE.BoxGeometry(1.4,.1,.9), M.white, .8,1.37,0);
+  for (const [c,z] of [[0xd8433a,-.3],[0x222222,-.15],[0xffc23d,0],[0x30c060,.15]]){ add(new THREE.BoxGeometry(.9,.04,.04), mat(c), -.1,1.44,z); }
+  const btnCap = add(new THREE.CylinderGeometry(.13,.13,.12,16), M.red, .45,1.48,.22);
+  const knob = add(new THREE.CylinderGeometry(.14,.16,.16,16), M.blue, 1.15,1.5,.22);
+  add(new THREE.BoxGeometry(.03,.02,.12), M.white, 0,.09,.06, knob);
+  add(new THREE.CylinderGeometry(.17,.17,.18,20), M.black, .8,1.51,-.22);
+  const rings = [];
+  for (let r = 0; r < 3; r++){
+    const rm = new THREE.MeshBasicMaterial({color:0xffc23d, transparent:true, opacity:0, depthWrite:false});
+    const tr = add(new THREE.TorusGeometry(.3,.025,6,32), rm, .8,1.75,-.22); tr.rotation.x = Math.PI/2; tr.userData.off = r/3; rings.push(tr);
+  }
+  // light bar
+  for (const x of [-1.9,1.9]) add(new THREE.CylinderGeometry(.07,.07,2.9,8), M.silver, x,1.45,-1.25);
+  add(new THREE.BoxGeometry(3.9,.16,.16), M.black, 0,2.85,-1.25);
+  const bulbs = {};
+  [2,3,4,5,6].forEach((pin, k) => {
+    const x = -1.4 + k*.7;
+    add(new THREE.CylinderGeometry(.05,.05,.35,6), M.silver, x,2.62,-1.25);
+    const lm = ledMat(LED_COL[pin]);
+    add(new THREE.CylinderGeometry(.2,.2,.28,16), lm, x,2.38,-1.25);
+    add(new THREE.SphereGeometry(.2,16,10,0,Math.PI*2,Math.PI/2,Math.PI/2), lm, x,2.24,-1.25);
+    const gl = glow(LED_COL[pin], 2.4); gl.position.set(x,2.3,-1.25); g.add(gl);
+    bulbs[pin] = {m:lm, gl, v:0};
+  });
+  // lamps 13 and 11
+  for (const [pin, x] of [[13, 2.75],[11,-2.75]]){
+    add(new THREE.CylinderGeometry(.09,.12,3.3,10), M.silver, x,1.65,-.9);
+    add(new THREE.CylinderGeometry(.32,.38,.25,16), M.black, x,3.3,-.9);
+    const lm = ledMat(LED_COL[pin]);
+    add(new THREE.SphereGeometry(.45,20,14), lm, x,3.72,-.9);
+    const gl = glow(LED_COL[pin], 5); gl.position.set(x,3.72,-.9); g.add(gl);
+    bulbs[pin] = {m:lm, gl, v:0};
+    const w = new THREE.Vector3(x,0,-.9); g.updateMatrixWorld(); g.localToWorld(w); COLLIDERS.push({x:w.x, z:w.z, r:.35});
+  }
+  // servo gate
+  add(new THREE.BoxGeometry(.6,.9,.5), mat(0x1d3fa0), -1.9,.75,-2.8);
+  const pivot = new THREE.Group(); pivot.position.set(-1.9,1.1,-2.5); g.add(pivot);
+  for (let s = 0; s < 4; s++) add(new THREE.BoxGeometry(.8,.16,.12), s % 2 ? M.white : M.red, .45 + s*.8,0,0, pivot);
+  add(new THREE.CylinderGeometry(.12,.12,.2,12), M.silver, 0,0,0, pivot).rotation.x = Math.PI/2;
+  add(new THREE.BoxGeometry(.2,1,.2), M.black, 1.9,.6,-2.5);
+  // sign
+  const signTex = canvasTex(640, 244, () => {});
+  const sign = add(new THREE.PlaneGeometry(4.2,1.6), new THREE.MeshBasicMaterial({map:signTex, transparent:true}), 0,4.75,-1.25);
+  add(new THREE.CylinderGeometry(.05,.05,1.1,6), M.silver, -1.5,3.4,-1.25); add(new THREE.CylinderGeometry(.05,.05,1.1,6), M.silver, 1.5,3.4,-1.25);
+  COLLIDERS.push({x:p.x, z:p.z, r:2.0});
+  const stn = {g, bulbs, pivot, btnCap, knob, rings, ringMat, signTex, ang:0, k:512};
+  stations.push(stn);
+}
+function drawSign(i){
+  const m = MISSIONS[i], t = stations[i].signTex, {ctx} = t.userData, done = !!save.done[m.id];
+  ctx.clearRect(0,0,640,244);
+  rr(ctx,8,8,624,228,26); ctx.fillStyle = 'rgba(4,22,24,.9)'; ctx.fill();
+  ctx.lineWidth = 6; ctx.strokeStyle = done ? '#62e39c' : (m.check ? '#e39a52' : '#19b5b0'); ctx.stroke();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = done ? '#62e39c' : '#8aaeaa'; ctx.font = '600 34px "Chakra Petch", sans-serif';
+  ctx.fillText(m.check ? (done ? `MISSION ${i+1} · COMPLETE` : `MISSION ${i+1}`) : 'SANDBOX', 40, 66);
+  ctx.fillStyle = '#e4f3f0'; ctx.font = '700 62px "Chakra Petch", sans-serif'; ctx.fillText(m.title, 40, 140, 560);
+  ctx.fillStyle = '#ffc23d'; ctx.font = '400 26px "JetBrains Mono", monospace'; ctx.fillText(m.concept, 40, 196, 560);
+  t.needsUpdate = true;
+}
+const IDLE = {led:{}, s:0, b:false, k:512, t:0};
+function applyKit(k, st, dt, time){
+  const a = Math.min(1, dt*30);
+  for (const pin in k.bulbs){ const b = k.bulbs[pin]; const tv = clamp(+st.led[pin] || 0, 0, 1); b.v += (tv - b.v) * a; b.m.emissiveIntensity = .06 + b.v*2.4; b.gl.material.opacity = b.v*.95; }
+  k.ang += (clamp(st.s,0,180) - k.ang) * Math.min(1, dt*7);
+  k.pivot.rotation.z = k.ang * Math.PI / 180;
+  k.btnCap.position.y = st.b ? 1.43 : 1.48;
+  k.k += (st.k - k.k) * Math.min(1, dt*10);
+  k.knob.rotation.y = -(k.k/1023) * Math.PI * 1.5 + Math.PI*.75;
+  for (const r of k.rings){
+    if (st.t > 0){ const ph = (time*1.6 + r.userData.off) % 1; r.scale.setScalar(1 + ph*2.5); r.material.opacity = (1-ph)*.9; }
+    else r.material.opacity = 0;
+  }
+}
+
+/* ---- Avatars ---- */
+function makeAvatar(color){
+  const g = new THREE.Group();
+  const body = mat(color, {roughness:.4}); const dark = mat(0x0c1617, {roughness:.3});
+  const add = (geo, m, x, y, z, parent=g) => { const o = new THREE.Mesh(geo, m); o.position.set(x,y,z); parent.add(o); return o; };
+  add(new THREE.CylinderGeometry(.42,.5,.9,16), body, 0,1.0,0);
+  add(new THREE.BoxGeometry(.4,.28,.05), dark, 0,1.05,.46);
+  const head = new THREE.Group(); head.position.y = 1.78; g.add(head);
+  add(new THREE.BoxGeometry(.9,.66,.74), body, 0,0,0, head);
+  add(new THREE.BoxGeometry(.74,.38,.06), dark, 0,.02,.37, head);
+  const eyeM = new THREE.MeshStandardMaterial({color:0x103030, emissive:0x7ff0e0, emissiveIntensity:1.6});
+  add(new THREE.BoxGeometry(.14,.1,.02), eyeM, -.16,.03,.41, head); add(new THREE.BoxGeometry(.14,.1,.02), eyeM, .16,.03,.41, head);
+  add(new THREE.CylinderGeometry(.03,.03,.34,6), M.silver, 0,.5,0, head);
+  const tipMat = new THREE.MeshStandardMaterial({color:color, emissive:color, emissiveIntensity:1.2});
+  add(new THREE.SphereGeometry(.09,12,8), tipMat, 0,.7,0, head);
+  const limb = (x, y, w, h, d, m) => { const pv = new THREE.Group(); pv.position.set(x,y,0); g.add(pv); add(new THREE.BoxGeometry(w,h,d), m, 0,-h/2,0, pv); return pv; };
+  const armL = limb(-.56,1.38,.16,.6,.2,body), armR = limb(.56,1.38,.16,.6,.2,body);
+  const legL = limb(-.2,.6,.22,.56,.26,dark), legR = limb(.2,.6,.22,.56,.26,dark);
+  const shadow = add(new THREE.CircleGeometry(.7,20), new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:.35, depthWrite:false}), 0,.03,0);
+  shadow.rotation.x = -Math.PI/2;
+  return {g, head, armL, armR, legL, legR, tipMat, bodyMat:body, shadow, phase:Math.random()*6};
+}
+function animAvatar(av, moving, airborne, dt, time, groundY){
+  const amt = airborne ? .35 : (moving ? 1 : 0);
+  av.phase += dt * (moving ? 11 : 2);
+  const sw = Math.sin(av.phase) * .7 * amt;
+  av.legL.rotation.x = sw; av.legR.rotation.x = -sw; av.armL.rotation.x = -sw*.8; av.armR.rotation.x = sw*.8;
+  if (airborne){ av.armL.rotation.z = -.9; av.armR.rotation.z = .9; } else { av.armL.rotation.z = 0; av.armR.rotation.z = 0; }
+  av.head.position.y = 1.78 + (moving ? Math.abs(Math.sin(av.phase))*.06 : Math.sin(time*2)*.02);
+  av.tipMat.emissiveIntensity = (time*2 % 1) < .5 ? 1.6 : .2;
+  av.shadow.position.y = groundY - av.g.position.y + .03;
+  const hgt = av.g.position.y - groundY; av.shadow.scale.setScalar(clamp(1 - hgt*.15, .4, 1));
+}
+function makeTag(){
+  const tex = canvasTex(512, 128, () => {});
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
+  sp.scale.set(2.6,.65,1); sp.position.y = 2.95; return sp;
+}
+function drawTag(tag, name, color, sub){
+  const tex = tag.material.map, {ctx} = tex.userData;
+  ctx.clearRect(0,0,512,128); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '700 44px "Chakra Petch", sans-serif';
+  const w = Math.min(500, ctx.measureText(name).width + 44);
+  rr(ctx,(512-w)/2,4,w,62,14); ctx.fillStyle = 'rgba(4,20,22,.86)'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = color; ctx.stroke();
+  ctx.fillStyle = '#e4f3f0'; ctx.fillText(name, 256, 37, 470);
+  if (sub){
+    ctx.font = '600 28px "Chakra Petch", sans-serif';
+    const w2 = Math.min(500, ctx.measureText(sub).width + 28);
+    rr(ctx,(512-w2)/2,74,w2,44,12); ctx.fillStyle = 'rgba(4,20,22,.72)'; ctx.fill();
+    ctx.fillStyle = '#ffc23d'; ctx.fillText(sub, 256, 97, 480);
+  }
+  tex.needsUpdate = true;
+}
+function makeBubble(){
+  const tex = canvasTex(512, 192, () => {});
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
+  sp.scale.set(3.2,1.2,1); sp.position.y = 3.95; sp.visible = false; return sp;
+}
+function showBubble(holder, txt){
+  const tex = holder.bub.material.map, {ctx} = tex.userData;
+  ctx.clearRect(0,0,512,192); ctx.font = '500 30px "IBM Plex Sans", sans-serif';
+  const words = txt.split(/\s+/), lines = []; let cur = '';
+  for (let wd of words){
+    while (ctx.measureText(wd).width > 440){ let k = wd.length; while (k > 1 && ctx.measureText(wd.slice(0,k)).width > 440) k--; if (cur){ lines.push(cur); cur = ''; } lines.push(wd.slice(0,k)); wd = wd.slice(k); }
+    const test = cur ? cur + ' ' + wd : wd;
+    if (ctx.measureText(test).width > 440 && cur){ lines.push(cur); cur = wd; } else cur = test;
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > 3){ lines.length = 3; lines[2] = lines[2].replace(/.{0,2}$/, '…'); }
+  const lh = 38, h = lines.length*lh + 26; let w = 0; for (const l of lines) w = Math.max(w, ctx.measureText(l).width); w += 40;
+  const y0 = 192 - h - 20;
+  rr(ctx,(512-w)/2,y0,w,h,16); ctx.fillStyle = '#f2fbf9'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(236,y0+h-1); ctx.lineTo(256,y0+h+18); ctx.lineTo(276,y0+h-1); ctx.fill();
+  ctx.fillStyle = '#0a1a1b'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  lines.forEach((l,i) => ctx.fillText(l, 256, y0 + 14 + i*lh));
+  tex.needsUpdate = true; holder.bub.visible = true; holder.bubT = 7;
+}
+
+/* ---- Collectible data chips ---- */
+const chipsArr = [];
+function chipSpot(){
+  for (let n = 0; n < 200; n++){
+    const a = Math.random()*Math.PI*2, r = 8 + Math.random()*31, x = Math.sin(a)*r, z = Math.cos(a)*r;
+    if (heightAt(x,z) === 0 && COLLIDERS.every(c => Math.hypot(c.x-x, c.z-z) > c.r + 1.4) && stations.every((s,i) => stPos(i).distanceTo(new THREE.Vector3(x,0,z)) > 5.5)) return {x,z};
+  }
+  return {x:0, z:12};
+}
+for (let i = 0; i < 10; i++){
+  const g = new THREE.Group();
+  const b = new THREE.Mesh(new THREE.BoxGeometry(.8,.16,.5), M.black); g.add(b);
+  for (let k = 0; k < 4; k++){ for (const z of [-.3,.3]){ const leg = new THREE.Mesh(new THREE.BoxGeometry(.08,.05,.14), M.gold); leg.position.set(-.3 + k*.2, -.04, z); g.add(leg); } }
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(.05,10), M.white); dot.rotation.x = -Math.PI/2; dot.position.set(-.28,.081,-.15); g.add(dot);
+  const gl = glow(0xffc23d, 1.8); gl.material.opacity = .55; g.add(gl);
+  const s = chipSpot(); g.position.set(s.x, 1, s.z); scene.add(g);
+  chipsArr.push({g, respawn:0, ph:Math.random()*6});
+}
+
+/* ---- Confetti ---- */
+const bursts = [];
+const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function confetti(pos, n = 70){
+  if (reduceMotion) n = 20;
+  const P = new Float32Array(n*3), C = new Float32Array(n*3), V = [];
+  const cols = [0xffc23d,0x62e39c,0x19b5b0,0xff7a66,0xe39a52,0xffffff].map(c => new THREE.Color(c));
+  for (let i = 0; i < n; i++){
+    P[i*3] = pos.x; P[i*3+1] = pos.y + 2.6; P[i*3+2] = pos.z;
+    const a = Math.random()*Math.PI*2, sp = 2 + Math.random()*4;
+    V.push(Math.cos(a)*sp, 5 + Math.random()*5, Math.sin(a)*sp);
+    const c = cols[i % cols.length]; C[i*3] = c.r; C[i*3+1] = c.g; C[i*3+2] = c.b;
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P,3)); geo.setAttribute('color', new THREE.BufferAttribute(C,3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({size:.28, vertexColors:true, transparent:true, depthWrite:false}));
+  scene.add(pts); bursts.push({pts, V, t:0});
+}
+
+/* =================== AUDIO =================== */
+let AC = null, toneOsc = null, toneGain = null;
+function initAudio(){ try{ AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); }catch(e){ AC = null; } }
+function setTone(f){
+  if (!AC) return;
+  try{
+    if (!toneOsc){ toneOsc = AC.createOscillator(); toneOsc.type = 'square'; toneGain = AC.createGain(); toneGain.gain.value = 0; toneOsc.connect(toneGain); toneGain.connect(AC.destination); toneOsc.start(); }
+    const t = AC.currentTime;
+    if (f > 0){ toneOsc.frequency.setValueAtTime(clamp(f,31,8000), t); toneGain.gain.setTargetAtTime(.05, t, .005); }
+    else toneGain.gain.setTargetAtTime(0, t, .01);
+  }catch(e){}
+}
+function blip(f, d=.08, type='triangle', vol=.08, when=0){
+  if (!AC) return;
+  try{ const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.value = f; const t = AC.currentTime + when;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + .02); }catch(e){}
+}
+const jingle = () => [523,659,784,1047,1319].forEach((f,i) => blip(f,.2,'square',.045,i*.085));
+
+/* =================== ARDUINO SIMULATOR =================== */
+const INP = {btn:false, pot:512, everPressed:false};
+const SIM = {running:false, gen:0};
+function resetSim(){
+  Object.assign(SIM, {pins:{}, pwm:{}, modes:{}, servoPin:null, servoAng:0, tone:0, toneUntil:0, serial:'', serialBegun:false,
+    start:performance.now(), flags:{}, reads:new Set(), solo:new Set(), hi:new Set(), freqs:new Set(), pwm11:new Set(), warned:new Set(), counts:{}, src:''});
+  SIM.count = (p,v) => SIM.counts[p+':'+v] || 0;
+  INP.everPressed = INP.btn;
+}
+resetSim();
+const STOP = {stop:true};
+const serialEl = $('#serial');
+function serialOut(text, cls){
+  const sp = document.createElement('span'); if (cls) sp.className = cls; sp.textContent = text; serialEl.appendChild(sp);
+  while (serialEl.childNodes.length > 400) serialEl.removeChild(serialEl.firstChild);
+  serialEl.scrollTop = serialEl.scrollHeight;
+}
+function stripComments(src){
+  let out = '', i = 0, q = null;
+  while (i < src.length){
+    const c = src[i], n = src[i+1];
+    if (q){ out += c; if (c === '\\'){ out += n || ''; i += 2; continue; } if (c === q || c === '\n') q = null; i++; continue; }
+    if (c === '"' || c === "'"){ q = c; out += c; i++; continue; }
+    if (c === '/' && n === '/'){ while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (c === '/' && n === '*'){ i += 2; while (i < src.length && !(src[i] === '*' && src[i+1] === '/')){ if (src[i] === '\n') out += '\n'; i++; } i += 2; continue; }
+    out += c; i++;
+  }
+  return out;
+}
+function lint(src){
+  const s = stripComments(src).replace(/"(?:\\.|[^"\\\n])*"/g, m => '"' + ' '.repeat(Math.max(0, m.length-2)) + '"').replace(/'(?:\\.|[^'\\\n])*'/g, "' '");
+  const lines = s.split('\n');
+  let depth = 0, paren = 0, lastOpen = 1, parenLine = 1;
+  for (let i = 0; i < lines.length; i++){
+    for (const ch of lines[i]){
+      if (ch === '{'){ depth++; lastOpen = i+1; }
+      else if (ch === '}'){ depth--; if (depth < 0) return {line:i+1, msg:"expected declaration before '}' token. There is an extra closing brace }."}; }
+      else if (ch === '('){ paren++; parenLine = i+1; }
+      else if (ch === ')'){ paren--; if (paren < 0) return {line:i+1, msg:"expected ';' before ')' token. There is an extra closing parenthesis )."}; }
+    }
+    if (paren > 0 && /;\s*$/.test(lines[i]) && !/^\s*for\b/.test(lines[i]) && !/\bfor\s*\(/.test(lines[i])) return {line:i+1, msg:"expected ')' before ';' token. A ( was never closed."};
+    if (paren === 0 && /;\s*$/.test(lines[i])) paren = 0;
+  }
+  if (depth > 0) return {line:lastOpen, msg:"expected '}' at end of input. A { was never closed."};
+  if (paren !== 0) return {line:parenLine, msg:"unbalanced parentheses ( )."};
+  for (let i = 0; i < lines.length; i++){
+    const t = lines[i].trim();
+    if (!t || t.startsWith('#')) continue;
+    if (/[;{},:]$/.test(t)) continue;
+    if (/^(}\s*)?(if|else|for|while|do|switch)\b/.test(t)) continue;
+    if (/(&&|\|\||[+\-*/%=<>!?(,&|])$/.test(t)) continue;
+    let j = i + 1; while (j < lines.length && !lines[j].trim()) j++;
+    const nx = j < lines.length ? lines[j].trim() : '';
+    if (/^[{.?:]/.test(nx) || /^(&&|\|\|)/.test(nx)) continue;
+    return {line:i+1, msg:"expected ';' at the end of this line."};
+  }
+  if (!/\bvoid\s+setup\s*\(/.test(s)) return {line:1, msg:"undefined reference to 'setup'. Every sketch needs void setup() { }."};
+  if (!/\bvoid\s+loop\s*\(/.test(s)) return {line:1, msg:"undefined reference to 'loop'. Every sketch needs void loop() { }."};
+  return null;
+}
+const TYPES = '(?:\\bconst\\s+)?(?:\\bstatic\\s+)?(?:\\bvolatile\\s+)?(?:\\bunsigned\\s+)?\\b(?:int|long|short|float|double|bool|boolean|byte|char|String|word|uint8_t|int8_t|uint16_t|int16_t|uint32_t|int32_t|size_t)\\b';
+function addYields(s){
+  let out = '', i = 0; const re = /\b(while|for)\s*\(/g; let m;
+  while ((m = re.exec(s))){
+    let j = m.index + m[0].length, d = 1;
+    while (j < s.length && d){ if (s[j] === '(') d++; else if (s[j] === ')') d--; j++; }
+    let k = j; while (k < s.length && /\s/.test(s[k])) k++;
+    if (s[k] === '{'){ out += s.slice(i, k+1) + ' await __y();'; i = k + 1; re.lastIndex = k + 1; }
+  }
+  out += s.slice(i);
+  return out.replace(/\bdo\s*\{/g, 'do { await __y();');
+}
+function compile(src){
+  let s = stripComments(src);
+  const fns = [];
+  s = s.replace(/^[ \t]*#include\s*[<"][^>"\n]*[>"]/gm, '');
+  s = s.replace(/^[ \t]*#define[ \t]+(\w+)[ \t]+([^\n]+)$/gm, 'const $1 = $2;');
+  s = s.replace(/^[ \t]*#[^\n]*$/gm, '');
+  s = s.replace(/\.length\(\)/g, '.length');
+  s = s.replace(/\(\s*(?:unsigned\s+)?(?:int|long|float|double|byte|char|bool)\s*\)/g, '');
+  s = s.replace(new RegExp(TYPES + '\\s+(\\w+)\\s*\\[[^\\]]*\\]\\s*=\\s*\\{([^}]*)\\}', 'g'), 'let $1 = [$2]');
+  s = s.replace(new RegExp(TYPES + '\\s+(\\w+)\\s*\\[[^\\]]*\\]\\s*=\\s*("(?:[^"\\\\]|\\\\.)*")', 'g'), 'let $1 = $2');
+  s = s.replace(new RegExp(TYPES + '\\s+(\\w+)\\s*\\[\\s*([^\\]]+)\\]\\s*;', 'g'), 'let $1 = new Array($2).fill(0);');
+  s = s.replace(new RegExp('(?:' + TYPES + '|\\bvoid\\b)\\s+(\\w+)\\s*\\(([^)]*)\\)\\s*\\{', 'g'), (m, name, params) => {
+    fns.push(name);
+    const pt = params.trim();
+    const ps = (!pt || pt === 'void') ? '' : pt.split(',').map(p => { const mm = p.trim().match(/(\w+)\s*(\[\s*\])?$/); return mm ? mm[1] : ''; }).join(', ');
+    return `async function ${name}(${ps}) {`;
+  });
+  s = s.replace(new RegExp('(?:' + TYPES + '|\\bvoid\\b)\\s+(\\w+)\\s*\\([^)]*\\)\\s*;', 'g'), '');
+  s = s.replace(/\bServo\s+(\w+)\s*;/g, 'let $1 = new __Servo();');
+  s = s.replace(new RegExp(TYPES + '\\s+(?=[A-Za-z_])', 'g'), 'let ');
+  for (const n of [...new Set(fns), 'delay', 'delayMicroseconds']){
+    s = s.replace(new RegExp('(?<!function )(?<![\\w.])' + n + '\\s*\\(', 'g'), 'await ' + n + '(');
+  }
+  s = addYields(s);
+  return `"use strict";\nreturn (async () => {\n${s}\n;return { setup: typeof setup === 'function' ? setup : null, loop: typeof loop === 'function' ? loop : null };\n})();`;
+}
+function friendly(e){
+  const msg = String((e && e.message) || e);
+  let m;
+  if ((m = msg.match(/^(\w+) is not defined/))) return `'${m[1]}' was not declared in this scope. Check the spelling (capital letters matter) or declare it first, like: int ${m[1]} = 0;`;
+  if ((m = msg.match(/(\S+) is not a function/))) return `${m[1]} is not a function. Check the spelling and capital letters.`;
+  if ((m = msg.match(/Cannot read propert(?:y|ies) of undefined/))) return 'An array index went past the end of the array. Remember: an array of 5 items uses indexes 0 to 4.';
+  if (/Unexpected|missing|Invalid|expected/i.test(msg)) return `The compiler got confused (${msg}). Look for a missing ; ( ) or { } near your last change.`;
+  return msg;
+}
+function makeApi(gen){
+  const alive = () => { if (!SIM.running || gen !== SIM.gen) throw STOP; };
+  const pn = p => { const n = Number(p); if (!Number.isFinite(n)) throw new Error(`pin must be a number, got ${p}`); return n; };
+  let ops = 0;
+  const fmt = (x, f) => {
+    if (typeof x === 'boolean') x = x ? 1 : 0;
+    if (typeof x === 'number'){
+      if (f === 16 || f === 2 || f === 8) return Math.trunc(x).toString(f).toUpperCase();
+      if (typeof f === 'number' && f !== 10) return x.toFixed(f);
+      return Number.isInteger(x) ? String(x) : x.toFixed(2);
+    }
+    return String(x);
+  };
+  const out = (x, f, nl) => {
+    alive();
+    if (!SIM.serialBegun && !SIM.warned.has('ser')){ SIM.warned.add('ser'); serialOut('⚠ Serial.begin(9600) was not called in setup. A real board would print nothing.\n', 'w'); }
+    const t = fmt(x, f) + (nl ? '\n' : '');
+    SIM.serial = (SIM.serial + t).slice(-6000); serialOut(t);
+  };
+  const dWrite = (p, v) => {
+    alive(); p = pn(p); v = v ? 1 : 0;
+    if (SIM.modes[p] !== 1 && !SIM.warned.has('pm'+p)){ SIM.warned.add('pm'+p); serialOut(`⚠ Tip: pin ${p} was not set with pinMode(${p}, OUTPUT). On a real board the LED would be very dim.\n`, 'w'); }
+    SIM.pins[p] = v; SIM.pwm[p] = v ? 255 : 0; SIM.counts[p+':'+v] = (SIM.counts[p+':'+v] || 0) + 1;
+    if (v) SIM.hi.add(p);
+    if (p >= 2 && p <= 4){ const on = [2,3,4].filter(q => SIM.pins[q]); if (on.length === 1) SIM.solo.add(on[0]); }
+    if (p === 13){
+      if (v && INP.btn) SIM.flags.onPress = true;
+      if (!v && !INP.btn && INP.everPressed) SIM.flags.offRelease = true;
+      if (v && INP.pot < 400) SIM.flags.onDark = true;
+      if (!v && INP.pot >= 400) SIM.flags.offBright = true;
+    }
+    presDirty = true;
+  };
+  class Servo {
+    attach(p){ alive(); SIM.servoPin = pn(p); }
+    write(a){ alive(); if (SIM.servoPin === null && !SIM.warned.has('sv')){ SIM.warned.add('sv'); serialOut('⚠ The servo was never attached. Call attach(9) in setup first.\n', 'w'); return; }
+      a = clamp(Number(a) || 0, 0, 180); SIM.servoAng = a; if (a >= 80) SIM.flags.sUp = true; if (a <= 10 && SIM.flags.sUp) SIM.flags.sDown = true; presDirty = true; }
+    read(){ return SIM.servoAng; }
+    attached(){ return SIM.servoPin !== null; }
+    detach(){ SIM.servoPin = null; }
+  }
+  return {
+    HIGH:1, LOW:0, INPUT:0, OUTPUT:1, INPUT_PULLUP:2, LED_BUILTIN:13, A0:14, A1:15, A2:16, A3:17, A4:18, A5:19,
+    DEC:10, HEX:16, BIN:2, OCT:8, PI:Math.PI, NULL:null,
+    pinMode(p, m){ alive(); SIM.modes[pn(p)] = m; },
+    digitalWrite: dWrite,
+    digitalRead(p){ alive(); p = pn(p); SIM.reads.add(p);
+      if (p === 7){ const pu = SIM.modes[7] === 2; return INP.btn ? (pu ? 0 : 1) : (pu ? 1 : 0); }
+      return SIM.pins[p] || 0; },
+    analogRead(p){ alive(); p = pn(p); if (p < 14) p += 14; SIM.reads.add(p); return p === 14 ? Math.round(INP.pot) : Math.floor(Math.random()*12); },
+    analogWrite(p, v){ alive(); p = pn(p); v = clamp(Math.round(Number(v) || 0), 0, 255); SIM.pwm[p] = v; SIM.pins[p] = v > 0 ? 1 : 0; if (p === 11) SIM.pwm11.add(Math.round(v/8)); if (v) SIM.hi.add(p); presDirty = true; },
+    async delay(ms){ alive(); ms = Math.max(0, Number(ms) || 0); const end = performance.now() + ms; do { await sleep(Math.min(40, Math.max(0, end - performance.now()))); alive(); } while (performance.now() < end); },
+    async delayMicroseconds(){ alive(); await sleep(0); alive(); },
+    millis: () => Math.floor(performance.now() - SIM.start),
+    micros: () => Math.floor((performance.now() - SIM.start) * 1000),
+    random(a, b){ if (b === undefined){ b = a; a = 0; } return Math.floor(a + Math.random()*(b - a)); },
+    randomSeed(){},
+    map: (x,a,b,c,d) => Math.trunc((x - a) * (d - c) / (b - a) + c),
+    constrain: (x,a,b) => Math.min(b, Math.max(a, x)),
+    abs:Math.abs, min:Math.min, max:Math.max, pow:Math.pow, sqrt:Math.sqrt, sin:Math.sin, cos:Math.cos, tan:Math.tan, round:Math.round, floor:Math.floor, ceil:Math.ceil,
+    tone(p, f, d){ alive(); p = pn(p); f = Number(f) || 0; SIM.tone = f; SIM.toneUntil = d ? performance.now() + Number(d) : Infinity; if (p === 8 && f > 0) SIM.freqs.add(Math.round(f)); setTone(f); presDirty = true; },
+    noTone(){ alive(); SIM.tone = 0; setTone(0); presDirty = true; },
+    Serial:{ begin(){ SIM.serialBegun = true; }, print(x, f){ out(x, f, false); }, println(x, f){ out(x === undefined ? '' : x, f, true); }, available:() => 0, read:() => -1, write(x){ out(x, undefined, false); } },
+    __Servo: Servo,
+    async __y(){ alive(); if (++ops % 400 === 0){ await sleep(0); alive(); } },
+    String, Math
+  };
+}
+const statusEl = $('#status');
+function markLine(n){ [...$('#gut').children].forEach((s,i) => s.classList.toggle('bad', i+1 === n)); }
+async function runCode(){
+  stopCode(true);
+  const src = $('#code').value;
+  serialEl.textContent = ''; markLine(0);
+  const lerr = lint(src);
+  if (lerr){ serialOut(`sketch.ino:${lerr.line}: error: ${lerr.msg}\n`, 'e'); serialOut('Compilation failed. Fix the line marked in red and press Upload again.\n', 's'); markLine(lerr.line); statusEl.textContent = 'Compile error'; blip(160,.2,'sawtooth',.05); return; }
+  if (/\bif\s*\([^()=!<>]*[^=!<>]=[^=][^)]*\)/.test(stripComments(src))) serialOut('⚠ Warning: an if() uses = (assign). Did you mean == (compare)?\n', 'w');
+  let body;
+  try { body = compile(src); } catch (e){ serialOut('error: ' + friendly(e) + '\n', 'e'); return; }
+  resetSim(); SIM.src = src; SIM.running = true; const gen = ++SIM.gen;
+  const A = makeApi(gen), names = Object.keys(A);
+  let prog;
+  try { prog = await new Function(...names, body)(...names.map(n => A[n])); }
+  catch (e){ if (e === STOP) return; SIM.running = false; serialOut('error: ' + friendly(e) + '\n', 'e'); statusEl.textContent = 'Compile error'; return; }
+  serialOut(`Sketch uses ${1200 + src.length*3} bytes (${Math.min(99, Math.round((1200 + src.length*3) / 322.56))}%) of program storage space.\nDone uploading.\n`, 's');
+  statusEl.textContent = 'Running on the board…';
+  setRunUI(true); presDirty = true; drawMyTag();
+  try {
+    if (prog.setup) await prog.setup();
+    while (SIM.running && gen === SIM.gen){ if (prog.loop) await prog.loop(); await A.__y(); if (!prog.loop) await A.delay(100); }
+  } catch (e){
+    if (e === STOP) return;
+    serialOut('runtime error: ' + friendly(e) + '\n', 'e');
+    stopCode(); statusEl.textContent = 'Stopped by an error';
+  }
+}
+function stopCode(silent){
+  const was = SIM.running;
+  SIM.running = false; SIM.gen++; SIM.tone = 0; setTone(0);
+  setRunUI(false); presDirty = true;
+  if (was && !silent) statusEl.textContent = 'Stopped.';
+  drawMyTag();
+}
+function setRunUI(r){ $('#runBtn').textContent = r ? '↻ Re-upload' : '▶ Upload'; }
+
+/* =================== PLAYER, INPUT, CAMERA =================== */
+const V3 = THREE.Vector3;
+const me = {pos:new V3(0,0,10), vy:0, yaw:Math.PI, onGround:true, moving:false};
+let meAv = null, meTag = null, started = false, benchIdx = -1, jumpReq = false;
+const meHolder = {bub:null, bubT:0};
+let camYaw = 0, camPitch = .42, camDist = 9.5;
+const lookT = new V3(0,2,0);
+const keys = new Set();
+const joy = {x:0, y:0, id:null, ox:0, oy:0};
+const looks = new Map();
+let pinch0 = 0, dist0 = 0;
+const joyEl = $('#joy'), joyKnob = joyEl.firstElementChild;
+
+function lerpAngle(a, b, t){ const d = ((b - a + Math.PI) % (Math.PI*2) + Math.PI*2) % (Math.PI*2) - Math.PI; return a + d * Math.min(1, t); }
+
+view.addEventListener('pointerdown', e => {
+  if (!started || benchIdx >= 0) return;
+  try { view.setPointerCapture(e.pointerId); } catch(_){}
+  if (e.pointerType !== 'mouse' && e.clientX < view.clientWidth * .45 && joy.id === null){
+    joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joyEl.style.left = e.clientX + 'px'; joyEl.style.top = e.clientY + 'px'; joyEl.hidden = false; joyKnob.style.transform = '';
+    return;
+  }
+  looks.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (looks.size === 2){ const [a,b] = [...looks.values()]; pinch0 = Math.hypot(a.x-b.x, a.y-b.y); dist0 = camDist; }
+});
+view.addEventListener('pointermove', e => {
+  if (e.pointerId === joy.id){
+    let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const d = Math.hypot(dx, dy), R = 50;
+    if (d > R){ dx *= R/d; dy *= R/d; }
+    joy.x = dx/R; joy.y = -dy/R; joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+    return;
+  }
+  const l = looks.get(e.pointerId); if (!l) return;
+  const dx = e.clientX - l.x, dy = e.clientY - l.y; l.x = e.clientX; l.y = e.clientY;
+  if (looks.size >= 2){ const [a,b] = [...looks.values()]; const d = Math.hypot(a.x-b.x, a.y-b.y); if (pinch0 > 0) camDist = clamp(dist0 * pinch0 / d, 4, 20); return; }
+  camYaw -= dx * .0065; camPitch = clamp(camPitch + dy * .0045, .06, 1.3);
+});
+const endPtr = e => {
+  if (e.pointerId === joy.id){ joy.id = null; joy.x = joy.y = 0; joyEl.hidden = true; }
+  looks.delete(e.pointerId); if (looks.size < 2) pinch0 = 0;
+};
+view.addEventListener('pointerup', endPtr); view.addEventListener('pointercancel', endPtr);
+view.addEventListener('wheel', e => { e.preventDefault(); camDist = clamp(camDist + e.deltaY * .01, 4, 20); }, {passive:false});
+view.addEventListener('contextmenu', e => e.preventDefault());
+
+const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
+addEventListener('keydown', e => {
+  if (e.key === 'Escape'){
+    if (!$('#chatbar').hidden){ $('#chatbar').hidden = true; $('#chatIn').blur(); return; }
+    if (!$('#sheet').hidden){ $('#sheet').hidden = true; return; }
+    if (benchIdx >= 0){ closeBench(); return; }
+  }
+  if (!started || typing()) return;
+  if (e.code === 'Enter'){ e.preventDefault(); openChat(); return; }
+  if (benchIdx >= 0) return;
+  keys.add(e.code);
+  if (e.code === 'Space'){ e.preventDefault(); jumpReq = true; }
+  if (e.code === 'KeyE' && nearIdx >= 0) openBench(nearIdx);
+  if (e.code === 'KeyM') openSheet();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); });
+$('#jump').addEventListener('pointerdown', e => { e.preventDefault(); jumpReq = true; });
+
+function updatePlayer(dt){
+  let ix = 0, iy = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) iy += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) iy -= 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
+  ix += joy.x; iy += joy.y;
+  const len = Math.hypot(ix, iy); if (len > 1){ ix /= len; iy /= len; }
+  const SPEED = keys.has('ShiftLeft') ? 10.5 : 7.5;
+  const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+  const mx = (fx*iy + rx*ix) * SPEED, mz = (fz*iy + rz*ix) * SPEED;
+  const moving = len > .06;
+  if (moving) me.yaw = lerpAngle(me.yaw, Math.atan2(mx, mz), dt * 12);
+  const STEP = .75;
+  let nx = me.pos.x + mx*dt; if (heightAt(nx, me.pos.z) - me.pos.y > STEP) nx = me.pos.x;
+  let nz = me.pos.z + mz*dt; if (heightAt(nx, nz) - me.pos.y > STEP) nz = me.pos.z;
+  for (const c of COLLIDERS){ const dx = nx - c.x, dz = nz - c.z, d = Math.hypot(dx, dz), r = c.r + .45; if (d < r && d > 1e-5){ nx = c.x + dx/d*r; nz = c.z + dz/d*r; } }
+  const rr2 = Math.hypot(nx, nz), lim = R_ISLAND - 1.4; if (rr2 > lim){ nx *= lim/rr2; nz *= lim/rr2; }
+  const gh = heightAt(nx, nz);
+  if (jumpReq && me.onGround){ me.vy = 9; me.onGround = false; blip(520,.09,'triangle',.04); }
+  jumpReq = false;
+  me.vy -= 25 * dt; let ny = me.pos.y + me.vy * dt;
+  if (ny <= gh){ ny = gh; me.vy = 0; me.onGround = true; } else if (ny - gh > .05) me.onGround = false;
+  if (moving || nx !== me.pos.x || nz !== me.pos.z || ny !== me.pos.y || moving !== me.moving) presDirty = true;
+  me.pos.set(nx, ny, nz); me.moving = moving;
+}
+function updateCamera(dt, t){
+  let camPos, tgt;
+  if (!started){
+    const a = t * .05; camPos = new V3(Math.sin(a)*40, 20, Math.cos(a)*40); tgt = new V3(0,1,0);
+  } else if (benchIdx >= 0){
+    const p = stPos(benchIdx), a = stAngle(benchIdx), inx = -Math.sin(a), inz = -Math.cos(a);
+    const d = view.clientWidth < 560 ? 10.5 : 8.6;
+    camPos = new V3(p.x + inx*d, 4.2, p.z + inz*d); tgt = new V3(p.x - inx*1.1, 2.3, p.z - inz*1.1);
+  } else {
+    tgt = new V3(me.pos.x, me.pos.y + 1.6, me.pos.z);
+    camPos = new V3(tgt.x + Math.sin(camYaw)*Math.cos(camPitch)*camDist, tgt.y + Math.sin(camPitch)*camDist, tgt.z + Math.cos(camYaw)*Math.cos(camPitch)*camDist);
+    camPos.y = Math.max(camPos.y, heightAt(camPos.x, camPos.z) + .4);
+  }
+  const k = 1 - Math.exp(-dt * (benchIdx >= 0 || !started ? 4 : 14));
+  camera.position.lerp(camPos, k); lookT.lerp(tgt, k); camera.lookAt(lookT);
+}
+function resize(){
+  const w = view.clientWidth || innerWidth, h = view.clientHeight || innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+if (window.ResizeObserver) new ResizeObserver(resize).observe(view);
+resize();
+
+/* =================== UI =================== */
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2800); }
+const chatlog = $('#chatlog');
+function addChat(name, color, text, sys){
+  const d = document.createElement('div');
+  if (sys){ d.className = 'sys'; d.textContent = text; }
+  else { d.style.setProperty('--c', color); const b = document.createElement('b'); b.textContent = name; b.style.color = color; d.append(b, document.createTextNode(text)); }
+  chatlog.appendChild(d);
+  while (chatlog.children.length > 6) chatlog.removeChild(chatlog.firstChild);
+  setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 700); }, 14000);
+}
+const sysMsg = t => addChat('', '', t, true);
+function updateStars(){ $('#stars').textContent = starsCount(); $('#chipCount').textContent = save.chips; }
+function drawMyTag(){ if (meTag) drawTag(meTag, save.name, save.color, benchIdx >= 0 ? 'coding · ' + MISSIONS[benchIdx].title : '★ ' + starsCount()); }
+
+// start screen
+const COLORS = ['#19b5b0','#ff7a66','#ffc23d','#7c8cff','#62e39c','#ff6fc1','#e8eef0','#e39a52'];
+const sw = $('#swatches');
+COLORS.forEach(c => { const b = document.createElement('button'); b.style.setProperty('--c', c); b.setAttribute('aria-label', 'Color ' + c); b.setAttribute('aria-pressed', String(c === save.color)); b.onclick = () => { save.color = c; [...sw.children].forEach(x => x.setAttribute('aria-pressed', String(x === b))); }; sw.appendChild(b); });
+if (!COLORS.includes(save.color)) save.color = COLORS[0];
+$('#nameIn').value = save.name || '';
+if (isTouch){ $('#keysPC').hidden = true; $('#keysTouch').hidden = false; }
+$('#nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); });
+$('#go').onclick = startGame;
+function startGame(){
+  const n = $('#nameIn').value.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯]/g, '').trim().slice(0,16) || 'Robot' + Math.floor(100 + Math.random()*900);
+  save.name = n; persist(); initAudio();
+  meAv = makeAvatar(save.color); scene.add(meAv.g); meTag = makeTag(); meAv.g.add(meTag);
+  meHolder.bub = makeBubble(); meAv.g.add(meHolder.bub);
+  meAv.g.position.copy(me.pos);
+  camYaw = Math.PI; drawMyTag();
+  $('#start').hidden = true; started = true;
+  if (isTouch) $('#jump').hidden = false;
+  $('#compass').hidden = false;
+  presDirty = true; updateStars();
+  sysMsg(`Welcome, ${n}! Walk to a glowing station and ${isTouch ? 'tap Code' : 'press E'} to start coding.`);
+}
+
+// chat
+function openChat(){ const cb = $('#chatbar'); cb.hidden = false; $('#chatIn').focus(); }
+$('#chatBtn').onclick = () => { if ($('#chatbar').hidden) openChat(); else $('#chatbar').hidden = true; };
+let mySay = null, myCel = null;
+$('#chatbar').addEventListener('submit', e => {
+  e.preventDefault();
+  const txt = $('#chatIn').value.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯]/g, '').trim().slice(0,120);
+  $('#chatIn').value = ''; $('#chatbar').hidden = true; $('#chatIn').blur();
+  if (!txt || !started) return;
+  mySay = {i:Date.now(), x:txt}; presDirty = true;
+  showBubble(meHolder, txt); addChat(save.name, save.color, txt);
+});
+
+// missions sheet
+function openSheet(){
+  const list = $('#mlist'); list.textContent = '';
+  MISSIONS.forEach((m, i) => {
+    const row = document.createElement('div'); row.className = 'mrow' + (save.done[m.id] ? ' done' : '');
+    const n = document.createElement('div'); n.className = 'n'; n.textContent = save.done[m.id] ? '✓' : (m.check ? String(i+1) : '∞');
+    const mid = document.createElement('div'); const h = document.createElement('h3'); h.textContent = m.title; const p = document.createElement('p'); p.textContent = m.concept; mid.append(h, p);
+    const b = document.createElement('button'); b.textContent = 'Warp'; b.onclick = () => warpTo(i);
+    row.append(n, mid, b); list.appendChild(row);
+  });
+  $('#sheet').hidden = false;
+}
+function warpTo(i){
+  const p = stPos(i), a = stAngle(i);
+  me.pos.set(p.x - Math.sin(a)*4.2, 0, p.z - Math.cos(a)*4.2); me.vy = 0; me.yaw = a;
+  camYaw = a + Math.PI; target = i; $('#sheet').hidden = true; presDirty = true; blip(880,.12,'sine',.05); blip(1320,.12,'sine',.04,.08);
+}
+$('#missionsBtn').onclick = openSheet;
+$('#sheetClose').onclick = () => $('#sheet').hidden = true;
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') $('#sheet').hidden = true; });
+
+// bench
+const codeEl = $('#code'), gut = $('#gut');
+function updateGutter(){ const n = codeEl.value.split('\n').length; if (gut.children.length !== n){ gut.textContent = ''; for (let i = 1; i <= n; i++){ const s = document.createElement('span'); s.textContent = i; gut.appendChild(s); } } gut.scrollTop = codeEl.scrollTop; }
+codeEl.addEventListener('scroll', () => { gut.scrollTop = codeEl.scrollTop; });
+let saveT = 0;
+codeEl.addEventListener('input', () => { updateGutter(); markLine(0); if (benchIdx >= 0){ save.code[MISSIONS[benchIdx].id] = codeEl.value; clearTimeout(saveT); saveT = setTimeout(persist, 400); } });
+codeEl.addEventListener('keydown', e => {
+  if (e.key === 'Tab'){ e.preventDefault(); codeEl.setRangeText('  ', codeEl.selectionStart, codeEl.selectionEnd, 'end'); codeEl.dispatchEvent(new Event('input')); }
+  else if (e.key === 'Enter' && !e.isComposing){
+    const s = codeEl.selectionStart, before = codeEl.value.slice(0, s), line = before.slice(before.lastIndexOf('\n') + 1);
+    let ind = (line.match(/^\s*/) || [''])[0]; if (/\{\s*$/.test(line)) ind += '  ';
+    e.preventDefault(); codeEl.setRangeText('\n' + ind, s, codeEl.selectionEnd, 'end'); codeEl.dispatchEvent(new Event('input'));
+  }
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter'){ e.preventDefault(); initAudio(); runCode(); }
+});
+const SNIPS = [';','{ }','( )','pinMode(13, OUTPUT);','digitalWrite(13, HIGH);','digitalWrite(13, LOW);','delay(500);','HIGH','LOW','==','analogRead(A0)','Serial.println(|);','if (|) {\n}','for (int i = 0; i < 5; i++) {\n|\n}','int x = 0;'];
+const snipsEl = $('#snips');
+SNIPS.forEach(t => {
+  const b = document.createElement('button'); b.textContent = t.replace('|','').replace(/\n/g,' ');
+  b.addEventListener('pointerdown', e => e.preventDefault());
+  b.addEventListener('click', () => {
+    let txt = t === '{ }' ? '{\n|\n}' : t === '( )' ? '(|)' : t;
+    const caret = txt.indexOf('|'); txt = txt.replace('|','');
+    const s = codeEl.selectionStart, en = codeEl.selectionEnd;
+    codeEl.setRangeText(txt, s, en, 'end'); if (caret >= 0){ codeEl.selectionStart = codeEl.selectionEnd = s + caret; }
+    codeEl.focus(); codeEl.dispatchEvent(new Event('input'));
+  });
+  snipsEl.appendChild(b);
+});
+function showTab(t){
+  $('#tabLesson').setAttribute('aria-selected', String(t === 'lesson')); $('#tabCode').setAttribute('aria-selected', String(t === 'code'));
+  $('#lesson').hidden = t !== 'lesson'; $('#codeTab').hidden = t !== 'code';
+}
+$('#tabLesson').onclick = () => showTab('lesson');
+$('#tabCode').onclick = () => showTab('code');
+function openBench(i){
+  if (!started) return;
+  benchIdx = i; const m = MISSIONS[i];
+  $('#bNum').textContent = m.check ? `Mission ${i+1} of ${MISSION_COUNT}` : 'Sandbox';
+  $('#bTitle').textContent = m.title;
+  $('#lesson').innerHTML = m.lesson + (m.id !== 'lab' ? '<h3>Pins at every station</h3>' + PIN_TABLE : '') + '<button class="lessonGo" id="toCode">Start coding →</button>';
+  $('#toCode').onclick = () => showTab('code');
+  $('#goalTxt').textContent = m.goal; $('#goalLine').classList.toggle('ok', !!save.done[m.id]);
+  codeEl.value = save.code[m.id] != null ? save.code[m.id] : m.starter; codeEl.scrollTop = 0; gut.textContent = ''; updateGutter();
+  $('#solBtn').hidden = !m.solution; serialEl.textContent = ''; statusEl.textContent = save.done[m.id] ? 'Already complete. Experiment freely.' : 'Write your sketch, then press Upload.';
+  if (!save.seenLesson[m.id]){ showTab('lesson'); save.seenLesson[m.id] = 1; persist(); } else showTab('code');
+  document.body.classList.add('coding'); $('#bench').hidden = false; $('#interact').hidden = true; $('#chatbar').hidden = true;
+  keys.clear(); joy.x = joy.y = 0; joy.id = null; joyEl.hidden = true;
+  presDirty = true; drawMyTag(); resize();
+}
+function closeBench(){
+  stopCode(true); benchIdx = -1; $('#bench').hidden = true; document.body.classList.remove('coding');
+  presDirty = true; drawMyTag(); resize(); codeEl.blur();
+}
+$('#bClose').onclick = closeBench;
+$('#runBtn').onclick = () => { initAudio(); runCode(); };
+$('#stopBtn').onclick = () => stopCode();
+$('#clrSerial').onclick = () => { serialEl.textContent = ''; };
+$('#hintBtn').onclick = () => { const m = MISSIONS[benchIdx]; if (m) serialOut('💡 Hint: ' + m.hint + '\n', 'w'); };
+function twoTap(btn, label, fn){
+  btn.onclick = () => {
+    if (btn.dataset.arm){ delete btn.dataset.arm; btn.textContent = label; fn(); return; }
+    btn.dataset.arm = '1'; btn.textContent = 'Tap again'; setTimeout(() => { if (btn.dataset.arm){ delete btn.dataset.arm; btn.textContent = label; } }, 2500);
+  };
+}
+twoTap($('#solBtn'), 'Solution', () => { const m = MISSIONS[benchIdx]; if (!m || !m.solution) return; codeEl.value = m.solution; codeEl.dispatchEvent(new Event('input')); serialOut('Solution loaded. Read it line by line, then press Upload.\n', 's'); });
+twoTap($('#resetBtn'), 'Reset', () => { const m = MISSIONS[benchIdx]; if (!m) return; codeEl.value = m.starter; codeEl.dispatchEvent(new Event('input')); });
+const btnHold = $('#btnHold');
+const press = v => { INP.btn = v; if (v) INP.everPressed = true; btnHold.classList.toggle('on', v); presDirty = true; if (v) blip(300,.04,'square',.03); };
+btnHold.addEventListener('pointerdown', e => { e.preventDefault(); try { btnHold.setPointerCapture(e.pointerId); } catch(_){} press(true); });
+['pointerup','pointercancel','lostpointercapture'].forEach(ev => btnHold.addEventListener(ev, () => press(false)));
+btnHold.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter'){ e.preventDefault(); press(true); } });
+btnHold.addEventListener('keyup', () => press(false));
+$('#pot').addEventListener('input', e => { INP.pot = +e.target.value; $('#potOut').textContent = e.target.value; presDirty = true; });
+
+function completeMission(i){
+  const m = MISSIONS[i]; if (save.done[m.id]) return;
+  save.done[m.id] = true; persist(); drawSign(i); updateStars(); drawMyTag();
+  $('#goalLine').classList.add('ok'); jingle();
+  confetti(me.pos); const p = stPos(i); confetti(new V3(p.x, 2, p.z));
+  myCel = Date.now(); presDirty = true;
+  serialOut(`★ Goal reached: ${m.title}! Close the bench and find the next station.\n`, 'o');
+  toast(starsCount() === MISSION_COUNT ? '★ All 9 missions complete. You are an Arduino coder!' : `★ Mission complete: ${m.title}`);
+  statusEl.textContent = 'Goal reached ★';
+}
+
+/* =================== MULTIPLAYER (standalone Supabase Realtime) =================== */
+/*
+  SETUP REQUIRED ONCE:
+  1) Create a free Supabase project.
+  2) Paste its Project URL and anon/publishable key below.
+  3) Host this HTML on GitHub Pages, Netlify, or another HTTPS static host.
+  No Claude account and no player login are used.
+*/
+const SUPABASE_URL = 'https://gydxfhuxicmmvyivyelh.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_WjHHCURJZuGJ0g4-POE_PA_F5mz7ZcM';
+const roomId = (() => {
+  const u = new URL(location.href);
+  let id = u.searchParams.get('room');
+  if (!id) {
+    id = Math.random().toString(36).slice(2, 8).toUpperCase();
+    u.searchParams.set('room', id);
+    history.replaceState({}, '', u.toString());
+  }
+  return id.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32) || 'MAIN';
+})();
+let room = null, netState = 'connecting', presDirty = true, lastPush = 0;
+const peers = new Map();
+const CTRL = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g;
+const cleanName = v => (typeof v === 'string' ? v.replace(CTRL, '').trim().slice(0,16) : '') || 'Robot';
+const cleanColor = v => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) ? v : '#19b5b0';
+const num = (v, a, b, d=0) => { const n = Number(v); return Number.isFinite(n) ? clamp(n, a, b) : d; };
+function cleanHw(h){
+  if (!h || typeof h !== 'object') return null;
+  const st = Math.round(num(h.st, -1, N_ST-1, -1)); if (st < 0) return null;
+  const l = Array.isArray(h.l) ? h.l.slice(0,6).map(v => num(v,0,1)) : [];
+  return {st, led:{2:l[0]||0,3:l[1]||0,4:l[2]||0,5:l[3]||0,6:l[4]||0,13:l[5]||0,11:num(h.w,0,255)/255}, s:num(h.s,0,180), t:num(h.t,0,8000), b:!!h.b, k:num(h.k,0,1023,512)};
+}
+function setNet(s){ netState = s; updateOnline(); }
+function updateOnline(){
+  const el = $('#net'), tx = $('#netTxt');
+  if (netState === 'online'){
+    const n = room ? room.peers().length : 1;
+    el.classList.add('on'); tx.textContent = `${n} online`; el.title = `Room ${roomId}`;
+  } else if (netState === 'connecting'){ el.classList.remove('on'); tx.textContent = 'Connecting…'; el.title = `Room ${roomId}`; }
+  else { el.classList.remove('on'); tx.textContent = 'Offline'; el.title = 'Multiplayer needs the Supabase settings and an internet connection'; }
+}
+function buildPresence(){
+  const r2 = v => Math.round(v * 100) / 100;
+  const pr = {n:save.name, c:save.color, p:[r2(me.pos.x), r2(me.pos.y), r2(me.pos.z)], r:r2(me.yaw), mv:me.moving ? 1 : 0, st:starsCount(), at:benchIdx, say:mySay, cel:myCel, hw:null};
+  if (SIM.running && benchIdx >= 0) pr.hw = {st:benchIdx, l:[2,3,4,5,6,13].map(p => r2((SIM.pwm[p] || 0) / 255)), w:SIM.pwm[11] || 0, s:Math.round(SIM.servoAng), t:Math.round(SIM.tone), b:INP.btn, k:Math.round(INP.pot)};
+  return pr;
+}
+function pushPresence(force){
+  if (!room || !started) return;
+  const now = performance.now();
+  if (!force && (!presDirty || now - lastPush < 100)) return;
+  lastPush = now; presDirty = false;
+  room.presence(buildPresence());
+}
+function upsertPeer(p){
+  if (p.sameTab || !p.peer || p.peer === room?.selfId) return;
+  const pr = p.presence || {};
+  if (!Array.isArray(pr.p) || pr.p.length !== 3) return;
+  const name = cleanName(pr.n), color = cleanColor(pr.c);
+  const pos = new V3(num(pr.p[0],-60,60), num(pr.p[1],-5,20), num(pr.p[2],-60,60));
+  let o = peers.get(p.peer);
+  if (!o){
+    const av = makeAvatar(color); scene.add(av.g); av.g.position.copy(pos);
+    const tag = makeTag(); av.g.add(tag); const bub = makeBubble(); av.g.add(bub);
+    o = {av, tag, bub, bubT:0, name:'', color, sub:null, say:null, cel:null, pos, yaw:0, mv:false, hw:null};
+    peers.set(p.peer, o);
+    if (started) sysMsg(`${name} joined the island`);
+  }
+  if (color !== o.color){ o.color = color; o.av.bodyMat.color.set(color); o.av.tipMat.color.set(color); o.av.tipMat.emissive.set(color); o.name = ''; }
+  o.pos.copy(pos); o.yaw = num(pr.r, -10, 10); o.mv = !!pr.mv;
+  const at = Math.round(num(pr.at, -1, N_ST-1, -1));
+  const sub = at >= 0 ? 'coding · ' + MISSIONS[at].title : '★ ' + Math.round(num(pr.st, 0, 20));
+  if (name !== o.name || sub !== o.sub){ o.name = name; o.sub = sub; drawTag(o.tag, name, color, sub); }
+  if (pr.say && typeof pr.say === 'object' && typeof pr.say.i === 'number' && pr.say.i !== o.say){
+    const fresh = o.say !== null || Math.abs(Date.now() - pr.say.i) < 20000;
+    o.say = pr.say.i;
+    const txt = typeof pr.say.x === 'string' ? pr.say.x.replace(CTRL, '').trim().slice(0,120) : '';
+    if (txt && fresh){ showBubble(o, txt); addChat(name, color, txt); }
+  }
+  if (typeof pr.cel === 'number' && pr.cel !== o.cel){
+    const fresh = o.cel !== null || Math.abs(Date.now() - pr.cel) < 20000;
+    o.cel = pr.cel;
+    if (fresh){ confetti(o.av.g.position); sysMsg(`${name} completed a mission!`); }
+  }
+  o.hw = cleanHw(pr.hw);
+}
+function removePeer(id){
+  const o = peers.get(id); if (!o) return;
+  scene.remove(o.av.g); peers.delete(id);
+  if (started) sysMsg(`${o.name || 'Someone'} left the island`);
+}
+function makeStandaloneRoom(channel, selfId){
+  const handlers = [];
+  const peerMap = new Map();
+  const emit = (joined=[], updated=[], left=[]) => handlers.forEach(fn => fn({joined,updated,left}));
+  const readPresence = () => {
+    const state = channel.presenceState();
+    const all = [];
+    for (const [key, entries] of Object.entries(state)) {
+      for (const entry of entries || []) {
+        if (key === selfId) continue;
+        all.push({peer:key, kind:'viewer', presence:entry.data || entry});
+      }
+    }
+    return all;
+  };
+  channel.on('presence', {event:'sync'}, () => {
+    const next = new Map(readPresence().map(p => [p.peer,p]));
+    const left = [...peerMap.keys()].filter(k => !next.has(k)).map(peer => ({peer}));
+    const joined = [...next.values()].filter(p => !peerMap.has(p.peer));
+    const updated = [...next.values()].filter(p => peerMap.has(p.peer));
+    peerMap.clear(); next.forEach((v,k)=>peerMap.set(k,v));
+    emit(joined,updated,left); updateOnline();
+  });
+  channel.on('broadcast', {event:'state'}, ({payload}) => {
+    if (!payload || !payload.peer || payload.peer === selfId) return;
+    const p = {peer:payload.peer, kind:'viewer', presence:payload.presence};
+    const existed = peerMap.has(p.peer); peerMap.set(p.peer,p);
+    emit(existed ? [] : [p], existed ? [p] : [], []);
+  });
+  return {
+    selfId,
+    peers: () => [...peerMap.values()],
+    presence: data => {
+      channel.track({data, updated_at:Date.now()}).catch(()=>{});
+      channel.send({type:'broadcast',event:'state',payload:{peer:selfId,presence:data}}).catch(()=>{});
+    },
+    onConnection: (fn, fail) => { channel.subscribe(status => {
+      if (status === 'SUBSCRIBED') fn(true);
+      else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { fn(false); if(fail) fail(); }
+    }); },
+    onPeers: fn => handlers.push(fn)
+  };
+}
+(async () => {
+  try {
+    if (!window.supabase || !SUPABASE_URL.startsWith('https://') || SUPABASE_ANON_KEY.startsWith('PASTE_')) {
+      setNet('solo');
+      toast('Add your Supabase project settings to enable online multiplayer.');
+      return;
+    }
+    const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      realtime:{params:{eventsPerSecond:30}}
+    });
+    const selfId = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
+    const channel = client.channel('arduino-island-' + roomId, {
+      config:{presence:{key:selfId}, broadcast:{self:false,ack:false}}
+    });
+    room = makeStandaloneRoom(channel, selfId);
+    let toldMp = false;
+    room.onConnection(c => {
+      setNet(c ? 'online' : 'connecting');
+      if (c) {
+        presDirty = true;
+        if (!toldMp && started) { toldMp = true; sysMsg(`Multiplayer is on · Room ${roomId}. Share your invite link with a friend.`); }
+      }
+    }, () => { setNet('solo'); for (const id of [...peers.keys()]) removePeer(id); });
+    room.onPeers(ch => {
+      for (const p of ch.left) removePeer(p.peer);
+      for (const p of ch.joined) upsertPeer(p);
+      for (const p of ch.updated) upsertPeer(p);
+      updateOnline();
+    });
+  } catch (e) { setNet('solo'); console.error('Multiplayer setup failed:', e); }
+})();
+$('#inviteBtn').addEventListener('click', async () => {
+  const link = location.href;
+  try {
+    await navigator.clipboard.writeText(link);
+    toast('Invite link copied! Send it to your friend.');
+  } catch (e) {
+    window.prompt('Copy this invite link and send it to your friend:', link);
+  }
+});
+setTimeout(() => { if (!room && netState === 'connecting') setNet('solo'); }, 15000);
+
+/* =================== MAIN LOOP =================== */
+let nearIdx = -1, target = -1, checkT = 0;
+const interactBtn = $('#interact');
+interactBtn.onclick = () => { if (nearIdx >= 0) openBench(nearIdx); };
+function updateInteract(){
+  let best = -1, bd = 6.4;
+  if (started && benchIdx < 0) for (let i = 0; i < N_ST; i++){ const p = stPos(i); const d = Math.hypot(p.x - me.pos.x, p.z - me.pos.z); if (d < bd){ bd = d; best = i; } }
+  if (best !== nearIdx){
+    nearIdx = best;
+    if (best >= 0){ interactBtn.textContent = ''; interactBtn.append('▶ Code: ' + MISSIONS[best].title); if (!isTouch){ const k = document.createElement('kbd'); k.textContent = 'E'; interactBtn.append(k); } interactBtn.hidden = false; }
+    else interactBtn.hidden = true;
+  }
+}
+const compTxt = $('#compTxt'), compSvg = $('#compass svg');
+function updateCompass(){
+  if (!started) return;
+  let ti = target >= 0 && !save.done[MISSIONS[target].id] && MISSIONS[target].check ? target : MISSIONS.findIndex(m => m.check && !save.done[m.id]);
+  if (ti < 0) ti = N_ST - 1;
+  const p = stPos(ti), dx = p.x - me.pos.x, dz = p.z - me.pos.z, d = Math.hypot(dx, dz);
+  const rel = Math.atan2(dx, dz) - Math.atan2(-Math.sin(camYaw), -Math.cos(camYaw));
+  compSvg.style.transform = `rotate(${-rel}rad)`;
+  const label = (MISSIONS[ti].check ? `Mission ${ti+1}: ` : '') + MISSIONS[ti].title;
+  const txt = d < 6 ? `${label} · here` : `${label} · ${Math.round(d)} m`;
+  if (compTxt.textContent !== txt) compTxt.textContent = txt;
+}
+let last = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  if (started && benchIdx < 0) updatePlayer(dt);
+  if (meAv){
+    meAv.g.position.copy(me.pos); meAv.g.rotation.y = me.yaw; meAv.g.visible = benchIdx < 0;
+    animAvatar(meAv, me.moving && benchIdx < 0, !me.onGround, dt, t, heightAt(me.pos.x, me.pos.z));
+    if (meHolder.bubT > 0){ meHolder.bubT -= dt; if (meHolder.bubT <= 0) meHolder.bub.visible = false; }
+  }
+  for (const o of peers.values()){
+    const g = o.av.g, k = 1 - Math.exp(-dt * 10);
+    g.position.lerp(o.pos, k); g.rotation.y = lerpAngle(g.rotation.y, o.yaw, dt * 10);
+    const gh = heightAt(g.position.x, g.position.z);
+    animAvatar(o.av, o.mv, g.position.y - gh > .15, dt, t, gh);
+    if (o.bubT > 0){ o.bubT -= dt; if (o.bubT <= 0) o.bub.visible = false; }
+  }
+  // station hardware
+  if (SIM.running && SIM.tone > 0 && performance.now() > SIM.toneUntil){ SIM.tone = 0; setTone(0); presDirty = true; }
+  const localSt = SIM.running && benchIdx >= 0 ? {led:{2:(SIM.pwm[2]||0)/255,3:(SIM.pwm[3]||0)/255,4:(SIM.pwm[4]||0)/255,5:(SIM.pwm[5]||0)/255,6:(SIM.pwm[6]||0)/255,13:(SIM.pwm[13]||0)/255,11:(SIM.pwm[11]||0)/255}, s:SIM.servoAng, b:INP.btn, k:INP.pot, t:SIM.tone} : null;
+  for (let i = 0; i < N_ST; i++){
+    let st = IDLE;
+    if (localSt && benchIdx === i) st = localSt;
+    else { for (const o of peers.values()) if (o.hw && o.hw.st === i){ st = o.hw; break; } }
+    if (benchIdx === i && !localSt) st = Object.assign({}, IDLE, {b:INP.btn, k:INP.pot});
+    applyKit(stations[i], st, dt, t);
+    stations[i].ringMat.opacity = .55 + Math.sin(t*3 + i)*.3;
+    stations[i].ringMat.color.setHex(save.done[MISSIONS[i].id] ? 0x62e39c : (MISSIONS[i].check ? 0xe39a52 : 0x19b5b0));
+  }
+  // chips
+  for (const c of chipsArr){
+    if (!c.g.visible){ c.respawn -= dt; if (c.respawn <= 0){ const s = chipSpot(); c.g.position.set(s.x, 1, s.z); c.g.visible = true; } continue; }
+    c.g.rotation.y += dt * 1.8; c.g.position.y = 1 + Math.sin(t*2 + c.ph) * .18;
+    if (started && Math.hypot(c.g.position.x - me.pos.x, c.g.position.z - me.pos.z) < 1.3 && Math.abs(c.g.position.y - (me.pos.y + 1)) < 1.6){
+      c.g.visible = false; c.respawn = 25; save.chips++; persist(); updateStars(); blip(1047,.07,'square',.04); blip(1568,.1,'square',.035,.06);
+    }
+  }
+  // confetti
+  for (let i = bursts.length - 1; i >= 0; i--){
+    const b = bursts[i]; b.t += dt; const P = b.pts.geometry.attributes.position.array;
+    for (let k = 0; k < b.V.length/3; k++){ b.V[k*3+1] -= 12*dt; P[k*3] += b.V[k*3]*dt; P[k*3+1] += b.V[k*3+1]*dt; P[k*3+2] += b.V[k*3+2]*dt; }
+    b.pts.geometry.attributes.position.needsUpdate = true; b.pts.material.opacity = Math.max(0, 1 - b.t/2.2);
+    if (b.t > 2.2){ scene.remove(b.pts); b.pts.geometry.dispose(); b.pts.material.dispose(); bursts.splice(i,1); }
+  }
+  // decor
+  const L = (t % 1) < .5; boardL.material.emissiveIntensity = L ? 1.4 : .05; boardL.userData.glow.material.opacity = L ? .8 : 0;
+  for (const g of PROPS){ const pu = g.userData.pulse; if (pu){ const v = .45 + Math.sin(t*1.5 + pu.ph)*.25; pu.lm.emissiveIntensity = v; pu.gl.material.opacity = v*.7; } }
+  if (SIM.running){ checkT += dt; if (checkT > .25){ checkT = 0; const m = MISSIONS[benchIdx]; if (m && m.check && !save.done[m.id]){ let ok = false; try { ok = m.check(SIM); } catch(e){} if (ok) completeMission(benchIdx); } } }
+  updateCamera(dt, t); updateInteract(); updateCompass();
+  pushPresence(false);
+  if (room && (now | 0) % 2000 < 20) updateOnline();
+  renderer.render(scene, camera);
+}
+for (let i = 0; i < N_ST; i++) drawSign(i);
+updateStars();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {
+  for (let i = 0; i < N_ST; i++) drawSign(i);
+  REDRAW.forEach(f => f()); drawMyTag();
+  for (const o of peers.values()) drawTag(o.tag, o.name, o.color, o.sub);
+});
+requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
