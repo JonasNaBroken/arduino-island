@@ -1763,10 +1763,13 @@ function makeStandaloneRoom(channel, selfId){
   return {
     selfId,
     peers: () => [...peerMap.values()],
-    presence: data => {
-      channel.track({data, updated_at:Date.now()}).catch(()=>{});
-      channel.send({type:'broadcast',event:'state',payload:{peer:selfId,presence:data}}).catch(()=>{});
-    },
+presence: data => {
+  channel.send({
+    type:'broadcast',
+    event:'state',
+    payload:{peer:selfId,presence:data}
+  }).catch(err => console.warn('Broadcast failed:', err));
+},
     onConnection: (fn, fail) => { channel.subscribe(status => {
       if (status === 'SUBSCRIBED') fn(true);
       else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { fn(false); if(fail) fail(); }
